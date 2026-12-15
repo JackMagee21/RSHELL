@@ -120,7 +120,9 @@ pub fn builtin_ls(shell: &Shell, args: &[String]) -> i32 {
                 println!();
             }
         }
-        if !names.is_empty() && !names.len().is_multiple_of(cols) {
+        // `% cols` rather than `is_multiple_of`, which needs Rust 1.90+
+        #[allow(clippy::manual_is_multiple_of)]
+        if !names.is_empty() && names.len() % cols != 0 {
             println!();
         }
     }
