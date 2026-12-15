@@ -156,6 +156,14 @@ The registry is fetched from this repo at `registry/registry.json` and cached lo
 RShell supports a bash-compatible scripting syntax.
 
 ```sh
+rSHELL script.sh arg1 arg2      # run a script ($1, $2, $# are set)
+rSHELL -c 'echo hi'             # run a single command string
+echo 'ls' | rSHELL              # read commands from stdin
+```
+
+Scripts can start with `#!/usr/bin/env rSHELL`. Running a script doesn't load `~/.myshellrc`, and aliases or functions a script defines aren't saved to it.
+
+```sh
 # Variables and arithmetic
 x=10
 echo $((x * 2 + 5))

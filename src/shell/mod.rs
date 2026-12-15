@@ -5,10 +5,14 @@
 //   prompt.rs   — build_prompt(), shorten_path(), get_git_branch()
 //   history.rs  — load_history(), save_history_line(), expand_history()
 //   persist.rs  — save_aliases(), save_functions()
+//   script.rs   — run_script(), split_commands(), is_incomplete()
 
 mod history;
 mod persist;
 mod prompt;
+mod script;
+
+pub use script::is_incomplete;
 
 use anyhow::Result;
 use std::collections::HashMap;
@@ -57,6 +61,10 @@ pub struct Shell {
     pub jobs: HashMap<usize, Job>,
     pub dir_stack: Vec<PathBuf>,
     pub exit_on_error: bool,
+    /// Save aliases and functions to the rc file when they're defined.
+    /// Only interactive sessions turn this on, so scripts, `-c` and
+    /// loading the rc file itself never rewrite it.
+    pub persist: bool,
 }
 
 impl Shell {
@@ -80,6 +88,7 @@ impl Shell {
             jobs: HashMap::new(),
             dir_stack: Vec::new(),
             exit_on_error: false,
+            persist: false,
         };
 
         // Set $0 to the shell executable name
@@ -157,36 +166,7 @@ impl Shell {
 
         if rc_path.exists() {
             let content = std::fs::read_to_string(&rc_path)?;
-            let mut func_buffer: Option<(String, Vec<String>)> = None;
-
-            for line in content.lines() {
-                let trimmed = line.trim();
-
-                if let Some((ref name, ref mut body)) = func_buffer {
-                    if trimmed == "}" {
-                        let name = name.clone();
-                        let body = body.clone();
-                        self.functions.insert(name, ShellFunction { body });
-                        func_buffer = None;
-                    } else {
-                        body.push(trimmed.to_string());
-                    }
-                    continue;
-                }
-
-                if trimmed.is_empty() || trimmed.starts_with('#') {
-                    continue;
-                }
-
-                if let Some(func_name) = parse_function_start(trimmed) {
-                    func_buffer = Some((func_name, Vec::new()));
-                    continue;
-                }
-
-                if let Err(e) = self.eval(trimmed) {
-                    eprintln!("myshell: rc error: {e}");
-                }
-            }
+            self.run_script(&content, "~/.myshellrc");
         }
         Ok(())
     }
@@ -209,7 +189,8 @@ impl Shell {
         crate::executor::execute(self, ast)
     }
 
-    /// Parse a function defined on a single line: `name() { cmd; cmd }`.
+    /// Store a function definition: `name() { cmd; cmd }` on one line, or
+    /// with its body over several lines.
     fn parse_inline_function(&mut self, input: &str, name: String) -> Result<()> {
         let open = match input.find('{') {
             Some(i) => i,
@@ -221,11 +202,21 @@ impl Shell {
         };
         let close = input.rfind('}').unwrap_or(input.len());
         let body_str = &input[open + 1..close];
-        let body: Vec<String> = body_str
-            .split(';')
-            .map(|s| s.trim().to_string())
-            .filter(|s| !s.is_empty())
-            .collect();
+        let body: Vec<String> = if body_str.contains('\n') {
+            // Multi-line body: keep each complete command (e.g. a whole
+            // if/fi block) together as one entry.
+            script::split_commands(body_str)
+                .0
+                .into_iter()
+                .map(|chunk| chunk.text.trim().to_string())
+                .collect()
+        } else {
+            body_str
+                .split(';')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect()
+        };
         self.functions.insert(name, ShellFunction { body });
         self.save_functions();
         Ok(())

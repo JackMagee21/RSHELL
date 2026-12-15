@@ -8,6 +8,9 @@ use super::Shell;
 impl Shell {
     /// Write all current aliases back to ~/.myshellrc.
     pub fn save_aliases(&self) {
+        if !self.persist {
+            return;
+        }
         let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
 
         let existing = std::fs::read_to_string(&rc_path).unwrap_or_default();
@@ -37,26 +40,15 @@ impl Shell {
 
     /// Write all current user-defined functions back to ~/.myshellrc.
     pub fn save_functions(&self) {
+        if !self.persist {
+            return;
+        }
         let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
 
         let existing = std::fs::read_to_string(&rc_path).unwrap_or_default();
 
         // Strip old function blocks, then re-append all current functions
-        let mut lines: Vec<String> = Vec::new();
-        let mut in_func = false;
-        for line in existing.lines() {
-            if !in_func && (line.starts_with("function ") || line.contains("() {")) {
-                in_func = true;
-                continue;
-            }
-            if in_func {
-                if line.trim() == "}" {
-                    in_func = false;
-                }
-                continue;
-            }
-            lines.push(line.to_string());
-        }
+        let mut lines = strip_function_blocks(&existing);
 
         if !self.functions.is_empty() {
             lines.push(String::new());
@@ -76,5 +68,45 @@ impl Shell {
         if let Err(e) = std::fs::write(&rc_path, content) {
             eprintln!("myshell: warning: could not save functions: {}", e);
         }
+    }
+}
+
+/// The rc file's lines with every function definition removed.
+fn strip_function_blocks(rc: &str) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut in_func = false;
+    for line in rc.lines() {
+        if !in_func && (line.starts_with("function ") || line.contains("() {")) {
+            // A one-line `name() { a; b }` closes itself; don't swallow what follows.
+            in_func = !line.trim_end().ends_with('}');
+            continue;
+        }
+        if in_func {
+            if line.trim() == "}" {
+                in_func = false;
+            }
+            continue;
+        }
+        lines.push(line.to_string());
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_function_blocks;
+
+    #[test]
+    fn strips_multi_line_and_one_line_functions_only() {
+        let rc = "export A=1\ngreet() { echo hi; echo there }\nexport AFTER=1\nalias x='echo x'\nfunction old() {\n    echo old\n}\nexport LAST=1";
+        assert_eq!(
+            strip_function_blocks(rc),
+            vec![
+                "export A=1",
+                "export AFTER=1",
+                "alias x='echo x'",
+                "export LAST=1"
+            ]
+        );
     }
 }

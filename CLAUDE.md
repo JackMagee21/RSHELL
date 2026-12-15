@@ -23,10 +23,21 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR. It
 
 ## Architecture
 
-Input flow: `main.rs` REPL → `Shell::eval` (`src/shell/mod.rs`) → `parser::parse` → `executor::execute`.
+Input flow: `main.rs` → `Shell::eval` (`src/shell/mod.rs`) → `parser::parse` → `executor::execute`.
 
-- **Multiline input** is decided in `main.rs::is_incomplete` (trailing `|`/`&&`/`||`/`\`, open quotes, `do`/`then`/`{` vs `done`/`fi` counts). The REPL keeps prompting with `...` until it returns false.
-- **`Shell::eval` does work before the parser runs.** Function definitions (`name() {…}`, `function name`) are detected by `parse_function_start` and stored directly, bypassing the parser. `$((…))` arithmetic is expanded over the whole input string before parsing. `load_rc` has its own separate line-based parser for multi-line functions in `~/.myshellrc`.
+- **Modes** (`main.rs` `parse_args`/`run`, following sh/bash):
+  - `rSHELL script.sh args…` runs a script file.
+  - `rSHELL -c 'cmd' [name args…]` runs a command string.
+  - `-s`, or piped stdin with no script, reads commands from stdin.
+  - `-i` forces interactive mode, and `--help` / `--version` work as usual.
+  - Only interactive mode shows the banner and loads `~/.myshellrc` and history.
+
+- **Multi-line text** is handled in `src/shell/script.rs`:
+  - `is_incomplete` checks for a trailing `|`/`&&`/`||`/`\`, open quotes, and unmatched `do`/`then`/`{` versus `done`/`fi`. While it returns true, the prompt keeps showing `...`.
+  - `split_commands` uses the same check to cut script text into complete commands, each with its starting line number.
+  - `Shell::run_script` runs that text. It is used by script files, `-c`, stdin, `source`, and loading the rc file. Multi-line function bodies are split the same way.
+- **`Shell::eval` does work before the parser runs.** Function definitions (`name() {…}`, `function name`) are detected by `parse_function_start` and stored directly, bypassing the parser. `$((…))` arithmetic is expanded over the whole input string before parsing.
+- **`Shell::persist`**: aliases and functions are written back to `~/.myshellrc` as soon as they're defined, but only when `persist` is true. `main.rs` sets it only for interactive sessions, after the rc file has loaded, so scripts and `-c` never rewrite the user's rc file.
 - **Parser** (`src/parser/`): `if`/`for`/`while` are recognized only at the very start of the input and handed to `block.rs` as raw text (before tokenizing). Everything else goes through `tokenizer.rs` → recursive descent `parse_sequence` → `parse_and_or` → `parse_pipeline` → `parse_simple`. AST is in `ast.rs`.
 - **Functions** are stored as `Vec<String>` of raw lines (`ShellFunction`), and each line is re-`eval`ed on call, with `$1..$9` saved and restored around it.
 - **`run_simple`** (`src/executor/mod.rs`) order: expand arithmetic and vars per arg → glob expand → alias substitution → user function → builtin → external process.
