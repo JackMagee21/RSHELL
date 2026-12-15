@@ -90,10 +90,10 @@ pub fn complete_path(partial: &str) -> Vec<String> {
 
 /// Complete command names from PATH
 pub fn complete_commands(partial: &str) -> Vec<String> {
-    let path_var = std::env::var("PATH").unwrap_or_default();
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
     let mut commands = Vec::new();
 
-    for dir in path_var.split(':') {
+    for dir in std::env::split_paths(&path_var) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };

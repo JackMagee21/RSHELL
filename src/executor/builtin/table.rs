@@ -417,8 +417,8 @@ pub static BUILTINS: &[Builtin] = &[
     Builtin {
         names: &["pkg"],
         category: Category::Pkg,
-        usage: "pkg list|search|upgrade",
-        summary: "List, search or upgrade packages",
+        usage: "pkg SUBCOMMAND",
+        summary: "list, search, install, uninstall, update, upgrade",
         run: |_, a| pkg::builtin_pkg(a),
     },
     Builtin {

@@ -305,7 +305,14 @@ fn render(
     }
 
     // ── Status bar (2 rows tall) ──────────────────────────
-    let status = format!(" Ln {}, Col {} | {} lines ", row + 1, col + 1, lines.len());
+    // `col` is a byte offset; show and place the cursor by character.
+    let char_col = lines[row][..col].chars().count();
+    let status = format!(
+        " Ln {}, Col {} | {} lines ",
+        row + 1,
+        char_col + 1,
+        lines.len()
+    );
     let padded_status = format!("{:<width$}", status, width = term_cols as usize);
     let blank_status = format!("{:<width$}", "", width = term_cols as usize);
     queue!(
@@ -319,15 +326,26 @@ fn render(
 
     // ── Reposition cursor (offset by gutter) ──────────────
     let screen_row = (row.saturating_sub(start_line) + 2) as u16;
-    let screen_col = (col + gutter) as u16;
+    let screen_col = (char_col + gutter) as u16;
     queue!(stdout, cursor::MoveTo(screen_col, screen_row)).ok();
     stdout.flush().ok();
 }
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 
-fn save(stdout: &mut io::Stdout, filename: &str, lines: &[String]) {
-    let content = lines.join("\n");
+/// How the file being edited separates and ends its lines, so saving
+/// writes it back the same way.
+struct LineEndings {
+    crlf: bool,
+    final_newline: bool,
+}
+
+fn save(stdout: &mut io::Stdout, filename: &str, lines: &[String], endings: &LineEndings) {
+    let eol = if endings.crlf { "\r\n" } else { "\n" };
+    let mut content = lines.join(eol);
+    if endings.final_newline {
+        content.push_str(eol);
+    }
     match fs::write(filename, &content) {
         Ok(_) => {}
         Err(e) => {
@@ -338,6 +356,36 @@ fn save(stdout: &mut io::Stdout, filename: &str, lines: &[String]) {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
+}
+
+// ── Cursor helpers ────────────────────────────────────────────────────────────
+//
+// The cursor column is a byte offset into the line, so it must always sit on
+// a character boundary or String::insert/remove will panic.
+
+/// The largest char boundary in `line` at or before `col`.
+fn floor_char_boundary(line: &str, col: usize) -> usize {
+    let mut col = col.min(line.len());
+    while !line.is_char_boundary(col) {
+        col -= 1;
+    }
+    col
+}
+
+/// The start of the character before `col`.
+fn prev_char_boundary(line: &str, col: usize) -> usize {
+    line[..col]
+        .chars()
+        .next_back()
+        .map_or(0, |c| col - c.len_utf8())
+}
+
+/// The start of the character after the one at `col`.
+fn next_char_boundary(line: &str, col: usize) -> usize {
+    line[col..]
+        .chars()
+        .next()
+        .map_or(col, |c| col + c.len_utf8())
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -358,8 +406,30 @@ pub fn builtin_mini(args: &[String]) -> i32 {
         .unwrap_or("")
         .to_string();
 
-    // Load existing file content or start empty
-    let initial = fs::read_to_string(&filename).unwrap_or_default();
+    // mini draws a full-screen UI, so it needs a real terminal. Inside a
+    // pipeline stdout is captured, and the editor would hang the shell.
+    use std::io::IsTerminal;
+    if !io::stdout().is_terminal() {
+        eprintln!("mini: stdout is not a terminal (mini can't run in a pipeline)");
+        return 1;
+    }
+
+    // Load the file, or start empty if it doesn't exist yet. Any other read
+    // error (permissions, not UTF-8) must stop us: opening it as empty and
+    // saving would wipe the file.
+    let initial = match fs::read_to_string(&filename) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            eprintln!("mini: {filename}: {e}");
+            return 1;
+        }
+    };
+    let endings = LineEndings {
+        crlf: initial.contains("\r\n"),
+        // New files get a final newline, like most editors.
+        final_newline: initial.is_empty() || initial.ends_with('\n'),
+    };
     let mut lines: Vec<String> = if initial.is_empty() {
         vec![String::new()]
     } else {
@@ -386,7 +456,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
             match (key.modifiers, key.code) {
                 // ── Save ──────────────────────────────────────
                 (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
-                    save(&mut stdout, &filename, &lines);
+                    save(&mut stdout, &filename, &lines, &endings);
                 }
 
                 // ── Undo ──────────────────────────────────────
@@ -405,18 +475,18 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (_, KeyCode::Up) => {
                     if row > 0 {
                         row -= 1;
-                        col = col.min(lines[row].len());
+                        col = floor_char_boundary(&lines[row], col);
                     }
                 }
                 (_, KeyCode::Down) => {
                     if row + 1 < lines.len() {
                         row += 1;
-                        col = col.min(lines[row].len());
+                        col = floor_char_boundary(&lines[row], col);
                     }
                 }
                 (_, KeyCode::Left) => {
                     if col > 0 {
-                        col -= 1;
+                        col = prev_char_boundary(&lines[row], col);
                     } else if row > 0 {
                         row -= 1;
                         col = lines[row].len();
@@ -424,7 +494,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 }
                 (_, KeyCode::Right) => {
                     if col < lines[row].len() {
-                        col += 1;
+                        col = next_char_boundary(&lines[row], col);
                     } else if row + 1 < lines.len() {
                         row += 1;
                         col = 0;
@@ -444,7 +514,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (_, KeyCode::Backspace) => {
                     undo.push(&lines, row, col);
                     if col > 0 {
-                        col -= 1;
+                        col = prev_char_boundary(&lines[row], col);
                         lines[row].remove(col);
                     } else if row > 0 {
                         let cur = lines.remove(row);
@@ -467,7 +537,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(c)) => {
                     undo.push(&lines, row, col);
                     lines[row].insert(col, c);
-                    col += 1;
+                    col += c.len_utf8();
                 }
 
                 _ => {}
