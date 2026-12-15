@@ -31,22 +31,30 @@ pub fn execute(shell: &mut Shell, cmd: Command) -> Result<()> {
 
 pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
     match cmd {
-        Command::Simple { args, redirects, background } => {
-            run_simple(shell, args, redirects, background)
-        }
+        Command::Simple {
+            args,
+            redirects,
+            background,
+        } => run_simple(shell, args, redirects, background),
 
-        Command::Pipeline(cmds) => {
-            pipeline::run_pipeline(shell, cmds)
-        }
+        Command::Pipeline(cmds) => pipeline::run_pipeline(shell, cmds),
 
         Command::And(left, right) => {
             let code = run(shell, *left)?;
-            if code == 0 { run(shell, *right) } else { Ok(code) }
+            if code == 0 {
+                run(shell, *right)
+            } else {
+                Ok(code)
+            }
         }
 
         Command::Or(left, right) => {
             let code = run(shell, *left)?;
-            if code != 0 { run(shell, *right) } else { Ok(code) }
+            if code != 0 {
+                run(shell, *right)
+            } else {
+                Ok(code)
+            }
         }
 
         Command::Sequence(left, right) => {
@@ -54,7 +62,11 @@ pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
             run(shell, *right)
         }
 
-        Command::If { condition, body, else_body } => {
+        Command::If {
+            condition,
+            body,
+            else_body,
+        } => {
             let code = run(shell, *condition)?;
             if code == 0 {
                 run_block(shell, body)
@@ -77,7 +89,9 @@ pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
                 .collect();
             for item in expanded_items {
                 shell.env.insert(var.clone(), item.clone());
-                unsafe { std::env::set_var(&var, &item); }
+                unsafe {
+                    std::env::set_var(&var, &item);
+                }
                 last_code = run_block(shell, body.clone())?;
             }
             Ok(last_code)
@@ -87,24 +101,23 @@ pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
             let mut last_code = 0;
             loop {
                 let code = run(shell, *condition.clone())?;
-                if code != 0 { break; }
+                if code != 0 {
+                    break;
+                }
                 last_code = run_block(shell, body.clone())?;
             }
             Ok(last_code)
         }
 
         Command::FunctionDef { name, body } => {
-            shell.functions.insert(
-                name.clone(),
-                crate::shell::ShellFunction { body },
-            );
+            shell
+                .functions
+                .insert(name.clone(), crate::shell::ShellFunction { body });
             shell.save_functions();
             Ok(0)
         }
 
-        Command::FunctionCall { name, args } => {
-            run_function(shell, &name, &args)
-        }
+        Command::FunctionCall { name, args } => run_function(shell, &name, &args),
     }
 }
 
@@ -125,7 +138,10 @@ fn run_block(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
 fn run_function(shell: &mut Shell, name: &str, args: &[String]) -> Result<i32> {
     let func = match shell.functions.get(name).cloned() {
         Some(f) => f,
-        None    => { builtin::command_not_found(name); return Ok(127); }
+        None => {
+            builtin::command_not_found(name);
+            return Ok(127);
+        }
     };
 
     // Save and set positional parameters $1..$9
@@ -133,17 +149,24 @@ fn run_function(shell: &mut Shell, name: &str, args: &[String]) -> Result<i32> {
     for (i, arg) in args.iter().enumerate() {
         let key = (i + 1).to_string();
         shell.env.insert(key.clone(), arg.clone());
-        unsafe { std::env::set_var(&key, arg); }
+        unsafe {
+            std::env::set_var(&key, arg);
+        }
     }
 
     // Execute function body
     let mut last_code = 0;
     for line in &func.body {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') { continue; }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
         match shell.eval(line) {
-            Ok(_)  => last_code = shell.last_exit_code,
-            Err(e) => { eprintln!("myshell: function {}: {}", name, e); last_code = 1; }
+            Ok(_) => last_code = shell.last_exit_code,
+            Err(e) => {
+                eprintln!("myshell: function {}: {}", name, e);
+                last_code = 1;
+            }
         }
     }
 
@@ -155,11 +178,13 @@ fn run_function(shell: &mut Shell, name: &str, args: &[String]) -> Result<i32> {
 
 /// Save $1..$9 so they can be restored after a function call.
 fn save_positional_args(shell: &Shell) -> Vec<(String, Option<String>)> {
-    (1..=9).map(|i| {
-        let key = i.to_string();
-        let old = shell.env.get(&key).cloned();
-        (key, old)
-    }).collect()
+    (1..=9)
+        .map(|i| {
+            let key = i.to_string();
+            let old = shell.env.get(&key).cloned();
+            (key, old)
+        })
+        .collect()
 }
 
 /// Restore $1..$9 after a function call.
@@ -168,11 +193,15 @@ fn restore_positional_args(shell: &mut Shell, saved: Vec<(String, Option<String>
         match old_val {
             Some(v) => {
                 shell.env.insert(key.clone(), v.clone());
-                unsafe { std::env::set_var(&key, v); }
+                unsafe {
+                    std::env::set_var(&key, v);
+                }
             }
             None => {
                 shell.env.remove(&key);
-                unsafe { std::env::remove_var(&key); }
+                unsafe {
+                    std::env::remove_var(&key);
+                }
             }
         }
     }
@@ -186,7 +215,9 @@ fn run_simple(
     redirects: Vec<Redirect>,
     background: bool,
 ) -> Result<i32> {
-    if args.is_empty() { return Ok(0); }
+    if args.is_empty() {
+        return Ok(0);
+    }
 
     // Expand variables and arithmetic in all arguments
     for arg in &mut args {
@@ -202,10 +233,7 @@ fn run_simple(
 
     // Expand alias if one exists (but don't recurse on the same name)
     if let Some(alias_val) = shell.aliases.get(&args[0]).cloned() {
-        let alias_args: Vec<String> = alias_val
-            .split_whitespace()
-            .map(String::from)
-            .collect();
+        let alias_args: Vec<String> = alias_val.split_whitespace().map(String::from).collect();
         if alias_args[0] != args[0] {
             let mut new_args = alias_args;
             new_args.extend(args.into_iter().skip(1));
@@ -215,7 +243,7 @@ fn run_simple(
 
     // User-defined function
     if shell.functions.contains_key(&args[0]) {
-        let name      = args[0].clone();
+        let name = args[0].clone();
         let func_args = args[1..].to_vec();
         return run_function(shell, &name, &func_args);
     }
@@ -231,7 +259,7 @@ fn run_simple(
 
 /// Handle `echo` when its output is being redirected (> or >>).
 fn run_echo_redirect(args: &[String], redirects: &[Redirect]) -> Result<i32> {
-    let mut start      = 1;
+    let mut start = 1;
     let mut no_newline = false;
 
     if args.get(1).map(|s| s.as_str()) == Some("-n") {
@@ -239,19 +267,28 @@ fn run_echo_redirect(args: &[String], redirects: &[Redirect]) -> Result<i32> {
         start = 2;
     }
 
-    let output = args[start..].join(" ")
+    let output = args[start..]
+        .join(" ")
         .replace("\\n", "\n")
         .replace("\\t", "\t");
 
     for redirect in redirects {
         match redirect {
             Redirect::StdoutTo(file) => {
-                let content = if no_newline { output.clone() } else { format!("{}\n", output) };
+                let content = if no_newline {
+                    output.clone()
+                } else {
+                    format!("{}\n", output)
+                };
                 return Ok(std::fs::write(file, content).map(|_| 0).unwrap_or(1));
             }
             Redirect::StdoutAppend(file) => {
                 use std::io::Write;
-                let content = if no_newline { output.clone() } else { format!("{}\n", output) };
+                let content = if no_newline {
+                    output.clone()
+                } else {
+                    format!("{}\n", output)
+                };
                 let mut f = OpenOptions::new().append(true).create(true).open(file)?;
                 f.write_all(content.as_bytes())?;
                 return Ok(0);
@@ -288,15 +325,24 @@ fn run_external(
 
 fn spawn_background(mut cmd: Proc, name: &str) -> Result<i32> {
     match cmd.spawn() {
-        Ok(child) => { println!("[bg] pid {}", child.id()); Ok(0) }
-        Err(e)    => { report_exec_error(name, &e); Ok(127) }
+        Ok(child) => {
+            println!("[bg] pid {}", child.id());
+            Ok(0)
+        }
+        Err(e) => {
+            report_exec_error(name, &e);
+            Ok(127)
+        }
     }
 }
 
 fn run_foreground(mut cmd: Proc, name: &str) -> Result<i32> {
     match cmd.status() {
         Ok(status) => Ok(status.code().unwrap_or(0)),
-        Err(e)     => { report_exec_error(name, &e); Ok(127) }
+        Err(e) => {
+            report_exec_error(name, &e);
+            Ok(127)
+        }
     }
 }
 
@@ -317,11 +363,19 @@ pub fn build_command(args: &[String], redirects: &[Redirect]) -> Result<Proc> {
     for redirect in redirects {
         match redirect {
             Redirect::StdoutTo(file) => {
-                let f = OpenOptions::new().write(true).create(true).truncate(true).open(file)?;
+                let f = OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(true)
+                    .open(file)?;
                 cmd.stdout(Stdio::from(f));
             }
             Redirect::StdoutAppend(file) => {
-                let f = OpenOptions::new().write(true).create(true).append(true).open(file)?;
+                let f = OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .append(true)
+                    .open(file)?;
                 cmd.stdout(Stdio::from(f));
             }
             Redirect::StdinFrom(file) => {
@@ -329,7 +383,11 @@ pub fn build_command(args: &[String], redirects: &[Redirect]) -> Result<Proc> {
                 cmd.stdin(Stdio::from(f));
             }
             Redirect::StderrTo(file) => {
-                let f = OpenOptions::new().write(true).create(true).truncate(true).open(file)?;
+                let f = OpenOptions::new()
+                    .write(true)
+                    .create(true)
+                    .truncate(true)
+                    .open(file)?;
                 cmd.stderr(Stdio::from(f));
             }
             Redirect::StderrToStdout => {
@@ -346,8 +404,7 @@ fn platform_command(program: &str) -> Proc {
     #[cfg(windows)]
     {
         const CMD_BUILTINS: &[&str] = &[
-            "dir", "cls", "type", "copy", "del",
-            "move", "ren", "md", "rd", "ver", "vol",
+            "dir", "cls", "type", "copy", "del", "move", "ren", "md", "rd", "ver", "vol",
         ];
         if CMD_BUILTINS.contains(&program.to_lowercase().as_str()) {
             let mut cmd = Proc::new("cmd");

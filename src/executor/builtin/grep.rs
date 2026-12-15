@@ -7,25 +7,25 @@ pub fn builtin_grep(args: &[String]) -> i32 {
         return 1;
     }
 
-    let mut recursive  = false;
+    let mut recursive = false;
     let mut ignore_case = false;
-    let mut invert     = false;
-    let mut line_nums  = false;
+    let mut invert = false;
+    let mut line_nums = false;
     let mut count_only = false;
     let mut pattern_set = false;
-    let mut pattern    = String::new();
-    let mut files      = Vec::new();
+    let mut pattern = String::new();
+    let mut files = Vec::new();
 
     for arg in &args[1..] {
         if arg.starts_with('-') && !pattern_set {
             for ch in arg.chars().skip(1) {
                 match ch {
-                    'r' | 'R' => recursive   = true,
-                    'i'       => ignore_case = true,
-                    'v'       => invert      = true,
-                    'n'       => line_nums   = true,
-                    'c'       => count_only  = true,
-                    _         => {}
+                    'r' | 'R' => recursive = true,
+                    'i' => ignore_case = true,
+                    'v' => invert = true,
+                    'n' => line_nums = true,
+                    'c' => count_only = true,
+                    _ => {}
                 }
             }
         } else if !pattern_set {
@@ -41,7 +41,11 @@ pub fn builtin_grep(args: &[String]) -> i32 {
         return 1;
     }
 
-    let search_pat = if ignore_case { pattern.to_lowercase() } else { pattern.clone() };
+    let search_pat = if ignore_case {
+        pattern.to_lowercase()
+    } else {
+        pattern.clone()
+    };
 
     if files.is_empty() {
         // No files — would need stdin, just print usage hint for now
@@ -56,18 +60,38 @@ pub fn builtin_grep(args: &[String]) -> i32 {
         let path = std::path::Path::new(file);
         if path.is_dir() {
             if recursive {
-                total_matches += grep_dir(path, &search_pat, &pattern,
-                    ignore_case, invert, line_nums, count_only, multiple_files);
+                total_matches += grep_dir(
+                    path,
+                    &search_pat,
+                    &pattern,
+                    ignore_case,
+                    invert,
+                    line_nums,
+                    count_only,
+                    multiple_files,
+                );
             } else {
                 eprintln!("grep: {}: is a directory (use -r)", file);
             }
         } else {
-            total_matches += grep_file(path, file, &search_pat,
-                ignore_case, invert, line_nums, count_only, multiple_files);
+            total_matches += grep_file(
+                path,
+                file,
+                &search_pat,
+                ignore_case,
+                invert,
+                line_nums,
+                count_only,
+                multiple_files,
+            );
         }
     }
 
-    if total_matches > 0 { 0 } else { 1 }
+    if total_matches > 0 {
+        0
+    } else {
+        1
+    }
 }
 
 fn grep_dir(
@@ -81,16 +105,34 @@ fn grep_dir(
     _multiple_files: bool,
 ) -> i32 {
     let mut total = 0;
-    let Ok(entries) = std::fs::read_dir(dir) else { return 0 };
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return 0;
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let name = path.display().to_string();
         if path.is_dir() {
-            total += grep_dir(&path, search_pat, original_pat,
-                ignore_case, invert, line_nums, count_only, true);
+            total += grep_dir(
+                &path,
+                search_pat,
+                original_pat,
+                ignore_case,
+                invert,
+                line_nums,
+                count_only,
+                true,
+            );
         } else {
-            total += grep_file(&path, &name, search_pat,
-                ignore_case, invert, line_nums, count_only, true);
+            total += grep_file(
+                &path,
+                &name,
+                search_pat,
+                ignore_case,
+                invert,
+                line_nums,
+                count_only,
+                true,
+            );
         }
     }
     total
@@ -114,7 +156,11 @@ fn grep_file(
     let mut match_count = 0;
 
     for (i, line) in content.lines().enumerate() {
-        let compare = if ignore_case { line.to_lowercase() } else { line.to_string() };
+        let compare = if ignore_case {
+            line.to_lowercase()
+        } else {
+            line.to_string()
+        };
         let matched = compare.contains(search_pat);
         let show = if invert { !matched } else { matched };
 
@@ -124,7 +170,12 @@ fn grep_file(
                 // Highlight the match in the line
                 let highlighted = highlight_match(line, search_pat, ignore_case);
                 if show_filename && line_nums {
-                    println!("\x1b[35m{}\x1b[0m:\x1b[32m{}\x1b[0m:{}", display_name, i + 1, highlighted);
+                    println!(
+                        "\x1b[35m{}\x1b[0m:\x1b[32m{}\x1b[0m:{}",
+                        display_name,
+                        i + 1,
+                        highlighted
+                    );
                 } else if show_filename {
                     println!("\x1b[35m{}\x1b[0m:{}", display_name, highlighted);
                 } else if line_nums {
@@ -149,8 +200,16 @@ fn grep_file(
 
 /// Highlight matching text in red within a line
 fn highlight_match(line: &str, pattern: &str, ignore_case: bool) -> String {
-    let compare = if ignore_case { line.to_lowercase() } else { line.to_string() };
-    let pat = if ignore_case { pattern.to_lowercase() } else { pattern.to_string() };
+    let compare = if ignore_case {
+        line.to_lowercase()
+    } else {
+        line.to_string()
+    };
+    let pat = if ignore_case {
+        pattern.to_lowercase()
+    } else {
+        pattern.to_string()
+    };
 
     let mut result = String::new();
     let mut rest = line;

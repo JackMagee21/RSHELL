@@ -114,7 +114,14 @@ fn cp_missing_source_fails_and_writes_nothing() {
     let src = dir.join("nope.txt");
     let dest = dir.join("out.txt");
 
-    assert_eq!(builtin_cp(&args(&["cp", src.to_str().unwrap(), dest.to_str().unwrap()])), 1);
+    assert_eq!(
+        builtin_cp(&args(&[
+            "cp",
+            src.to_str().unwrap(),
+            dest.to_str().unwrap()
+        ])),
+        1
+    );
     assert!(!dest.exists());
 
     std::fs::remove_dir_all(&dir).ok();
@@ -127,7 +134,14 @@ fn cp_directory_without_recursive_flag_fails() {
     let dest = dir.join("dest");
     std::fs::create_dir_all(&src).unwrap();
 
-    assert_eq!(builtin_cp(&args(&["cp", src.to_str().unwrap(), dest.to_str().unwrap()])), 1);
+    assert_eq!(
+        builtin_cp(&args(&[
+            "cp",
+            src.to_str().unwrap(),
+            dest.to_str().unwrap()
+        ])),
+        1
+    );
     assert!(!dest.exists());
 
     std::fs::remove_dir_all(&dir).ok();
@@ -139,7 +153,14 @@ fn mv_missing_source_fails_and_writes_nothing() {
     let src = dir.join("nope.txt");
     let dest = dir.join("out.txt");
 
-    assert_eq!(builtin_mv(&args(&["mv", src.to_str().unwrap(), dest.to_str().unwrap()])), 1);
+    assert_eq!(
+        builtin_mv(&args(&[
+            "mv",
+            src.to_str().unwrap(),
+            dest.to_str().unwrap()
+        ])),
+        1
+    );
     assert!(!dest.exists());
 
     std::fs::remove_dir_all(&dir).ok();
@@ -161,7 +182,14 @@ fn cat_with_one_missing_file_fails_overall() {
     let missing = dir.join("nope.txt");
     std::fs::write(&good, "hi").unwrap();
 
-    assert_eq!(builtin_cat(&args(&["cat", good.to_str().unwrap(), missing.to_str().unwrap()])), 1);
+    assert_eq!(
+        builtin_cat(&args(&[
+            "cat",
+            good.to_str().unwrap(),
+            missing.to_str().unwrap()
+        ])),
+        1
+    );
 
     std::fs::remove_dir_all(&dir).ok();
 }

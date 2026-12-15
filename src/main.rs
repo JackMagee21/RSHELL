@@ -1,13 +1,13 @@
 // src/main.rs
-mod shell;
-mod parser;
-mod executor;
-mod readline;
 mod completion;
+mod executor;
 mod glob;
+mod parser;
+mod readline;
+mod shell;
 
-use shell::{Shell, JobStatus};
-use readline::{ShellReadline, ReadlineError};
+use readline::{ReadlineError, ShellReadline};
+use shell::{JobStatus, Shell};
 
 fn main() {
     print_banner();
@@ -38,8 +38,8 @@ fn setup_platform() {
     #[cfg(windows)]
     {
         use windows_sys::Win32::System::Console::{
-            GetConsoleMode, SetConsoleMode, GetStdHandle,
-            ENABLE_VIRTUAL_TERMINAL_PROCESSING, STD_OUTPUT_HANDLE,
+            GetConsoleMode, GetStdHandle, SetConsoleMode, ENABLE_VIRTUAL_TERMINAL_PROCESSING,
+            STD_OUTPUT_HANDLE,
         };
         unsafe {
             let handle = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -83,7 +83,7 @@ fn run_repl(shell: &mut Shell, readline: &mut ShellReadline) -> i32 {
 
         match read_command(shell, readline) {
             ReadResult::Input(input) => execute_input(shell, input),
-            ReadResult::Interrupted  => {
+            ReadResult::Interrupted => {
                 shell.last_exit_code = 130;
             }
             ReadResult::Eof => {
@@ -174,7 +174,8 @@ fn execute_input(shell: &mut Shell, input: String) {
 fn check_background_jobs(shell: &mut Shell) {
     shell.reap_jobs();
 
-    let done: Vec<_> = shell.jobs
+    let done: Vec<_> = shell
+        .jobs
         .iter()
         .filter(|(_, j)| j.status == JobStatus::Done)
         .map(|(id, j)| (*id, j.command.clone()))
@@ -209,12 +210,10 @@ fn is_incomplete(input: &str) -> bool {
     }
 
     // Open blocks: do/then and unclosed '{'. Closed by done/fi and '}'.
-    let open_blocks = count_keyword(&plain, "do")
-        + count_keyword(&plain, "then")
-        + brace_depth(&plain);
+    let open_blocks =
+        count_keyword(&plain, "do") + count_keyword(&plain, "then") + brace_depth(&plain);
 
-    let close_blocks = count_keyword(&plain, "done")
-        + count_keyword(&plain, "fi");
+    let close_blocks = count_keyword(&plain, "done") + count_keyword(&plain, "fi");
 
     open_blocks > close_blocks
 }
@@ -229,9 +228,18 @@ fn strip_quotes(s: &str) -> (String, bool) {
     while let Some(c) = chars.next() {
         let quoted = in_single || in_double;
         match c {
-            '\\' if !in_single => { chars.next(); out.push(' '); }
-            '\'' if !in_double => { in_single = !in_single; out.push(' '); }
-            '"'  if !in_single => { in_double = !in_double; out.push(' '); }
+            '\\' if !in_single => {
+                chars.next();
+                out.push(' ');
+            }
+            '\'' if !in_double => {
+                in_single = !in_single;
+                out.push(' ');
+            }
+            '"' if !in_single => {
+                in_double = !in_double;
+                out.push(' ');
+            }
             _ => out.push(if quoted { ' ' } else { c }),
         }
     }
@@ -241,7 +249,7 @@ fn strip_quotes(s: &str) -> (String, bool) {
 /// Count how many times a word-boundary keyword appears in a string.
 fn count_keyword(s: &str, keyword: &str) -> usize {
     let mut count = 0;
-    let mut pos   = 0;
+    let mut pos = 0;
     while pos + keyword.len() <= s.len() {
         if s[pos..].starts_with(keyword) {
             let before = pos == 0
@@ -263,14 +271,14 @@ fn count_keyword(s: &str, keyword: &str) -> usize {
 /// Number of '{' not yet closed by a '}'.
 fn brace_depth(s: &str) -> usize {
     let mut depth: i32 = 0;
-    let mut in_single  = false;
-    let mut in_double  = false;
+    let mut in_single = false;
+    let mut in_double = false;
     for c in s.chars() {
         match c {
             '\'' if !in_double => in_single = !in_single,
-            '"'  if !in_single => in_double = !in_double,
-            '{'  if !in_single && !in_double => depth += 1,
-            '}'  if !in_single && !in_double => depth -= 1,
+            '"' if !in_single => in_double = !in_double,
+            '{' if !in_single && !in_double => depth += 1,
+            '}' if !in_single && !in_double => depth -= 1,
             _ => {}
         }
     }

@@ -3,8 +3,14 @@ use super::*;
 
 #[test]
 fn detects_function_keyword_style() {
-    assert_eq!(parse_function_start("function greet {"), Some("greet".to_string()));
-    assert_eq!(parse_function_start("function greet() {"), Some("greet".to_string()));
+    assert_eq!(
+        parse_function_start("function greet {"),
+        Some("greet".to_string())
+    );
+    assert_eq!(
+        parse_function_start("function greet() {"),
+        Some("greet".to_string())
+    );
 }
 
 #[test]

@@ -10,8 +10,8 @@ pub mod ast;
 mod block;
 mod tokenizer;
 
+use anyhow::{bail, Result};
 use ast::{Command, Redirect};
-use anyhow::{Result, bail};
 use tokenizer::Token;
 
 /// Parse a complete input string into a Command AST.
@@ -45,7 +45,9 @@ fn parse_sequence(tokens: &[Token]) -> Result<Command> {
     let (left, rest) = parse_and_or(tokens)?;
     if rest.first() == Some(&Token::Semicolon) {
         let rest = &rest[1..];
-        if rest.is_empty() { return Ok(left); }
+        if rest.is_empty() {
+            return Ok(left);
+        }
         let right = parse_sequence(rest)?;
         return Ok(Command::Sequence(Box::new(left), Box::new(right)));
     }
@@ -87,47 +89,74 @@ fn parse_pipeline(tokens: &[Token]) -> Result<(Command, &[Token])> {
 }
 
 fn parse_simple(tokens: &[Token]) -> Result<(Command, &[Token])> {
-    let mut args      = Vec::new();
+    let mut args = Vec::new();
     let mut redirects = Vec::new();
     let mut background = false;
     let mut i = 0;
 
     while i < tokens.len() {
         match &tokens[i] {
-            Token::Word(w) => { args.push(w.clone()); i += 1; }
+            Token::Word(w) => {
+                args.push(w.clone());
+                i += 1;
+            }
             Token::RedirectOut => {
                 if let Some(Token::Word(file)) = tokens.get(i + 1) {
                     redirects.push(Redirect::StdoutTo(file.clone()));
                     i += 2;
-                } else { bail!("expected filename after >"); }
+                } else {
+                    bail!("expected filename after >");
+                }
             }
             Token::RedirectAppend => {
                 if let Some(Token::Word(file)) = tokens.get(i + 1) {
                     redirects.push(Redirect::StdoutAppend(file.clone()));
                     i += 2;
-                } else { bail!("expected filename after >>"); }
+                } else {
+                    bail!("expected filename after >>");
+                }
             }
             Token::RedirectIn => {
                 if let Some(Token::Word(file)) = tokens.get(i + 1) {
                     redirects.push(Redirect::StdinFrom(file.clone()));
                     i += 2;
-                } else { bail!("expected filename after <"); }
+                } else {
+                    bail!("expected filename after <");
+                }
             }
             Token::RedirectErr => {
                 if let Some(Token::Word(file)) = tokens.get(i + 1) {
                     redirects.push(Redirect::StderrTo(file.clone()));
                     i += 2;
-                } else { bail!("expected filename after 2>"); }
+                } else {
+                    bail!("expected filename after 2>");
+                }
             }
-            Token::RedirectErrOut => { redirects.push(Redirect::StderrToStdout); i += 1; }
-            Token::Ampersand     => { background = true; i += 1; break; }
+            Token::RedirectErrOut => {
+                redirects.push(Redirect::StderrToStdout);
+                i += 1;
+            }
+            Token::Ampersand => {
+                background = true;
+                i += 1;
+                break;
+            }
             _ => break,
         }
     }
 
-    if args.is_empty() { bail!("expected command"); }
+    if args.is_empty() {
+        bail!("expected command");
+    }
 
-    Ok((Command::Simple { args, redirects, background }, &tokens[i..]))
+    Ok((
+        Command::Simple {
+            args,
+            redirects,
+            background,
+        },
+        &tokens[i..],
+    ))
 }
 
 #[cfg(test)]

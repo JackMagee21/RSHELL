@@ -3,8 +3,8 @@
 // Registry types, remote fetching with a 1-hour local cache,
 // and platform selection logic.
 
-use std::collections::HashMap;
 use crate::executor::builtin::pkg::paths::registry_cache_path;
+use std::collections::HashMap;
 
 pub const REGISTRY_URL: &str =
     "https://raw.githubusercontent.com/JackMagee21/RSHELL/main/registry/registry.json";
@@ -13,22 +13,22 @@ pub const REGISTRY_URL: &str =
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Registry {
-    pub version:  u32,
+    pub version: u32,
     pub packages: HashMap<String, Package>,
 }
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Package {
     pub description: String,
-    pub version:     String,
-    pub windows:     Option<PlatformPkg>,
-    pub linux:       Option<PlatformPkg>,
-    pub macos:       Option<PlatformPkg>,
+    pub version: String,
+    pub windows: Option<PlatformPkg>,
+    pub linux: Option<PlatformPkg>,
+    pub macos: Option<PlatformPkg>,
 }
 
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct PlatformPkg {
-    pub url:  String,
+    pub url: String,
     pub bins: Vec<BinEntry>,
 }
 
@@ -59,9 +59,7 @@ pub fn fetch_registry() -> anyhow::Result<Registry> {
     }
 
     // Fetch fresh copy
-    let content = ureq::get(REGISTRY_URL)
-        .call()?
-        .into_string()?;
+    let content = ureq::get(REGISTRY_URL).call()?.into_string()?;
 
     let _ = std::fs::create_dir_all(crate::executor::builtin::pkg::paths::rshell_dir());
     let _ = std::fs::write(&cache, &content);

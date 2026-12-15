@@ -4,8 +4,8 @@
 // Also contains the shared helpers for extracting block bodies
 // (brace style { } and keyword style then...fi / do...done).
 
-use anyhow::{Result, bail};
 use super::ast::Command;
+use anyhow::{bail, Result};
 
 // ── Control flow parsers ──────────────────────────────────────────────────────
 
@@ -30,7 +30,10 @@ pub fn parse_if(input: &str) -> Result<Command> {
     let else_body = if let Some(else_content) = else_str {
         let else_content = else_content.trim();
         let else_content = if else_content.starts_with('{') {
-            let inner = else_content.trim_start_matches('{').trim_end_matches('}').trim();
+            let inner = else_content
+                .trim_start_matches('{')
+                .trim_end_matches('}')
+                .trim();
             inner.to_string()
         } else {
             else_content.to_string()
@@ -52,7 +55,8 @@ pub fn parse_if(input: &str) -> Result<Command> {
 pub fn parse_for(input: &str) -> Result<Command> {
     let rest = input[3..].trim();
 
-    let var_end = rest.find(|c: char| c.is_whitespace())
+    let var_end = rest
+        .find(|c: char| c.is_whitespace())
         .ok_or_else(|| anyhow::anyhow!("for: expected variable name"))?;
     let var = rest[..var_end].to_string();
     let rest = rest[var_end..].trim();
@@ -138,7 +142,10 @@ pub fn extract_block(s: &str) -> Result<(String, Option<String>)> {
                 '{' => depth += 1,
                 '}' => {
                     depth -= 1;
-                    if depth == 0 { end = Some(i); break; }
+                    if depth == 0 {
+                        end = Some(i);
+                        break;
+                    }
                 }
                 _ => {}
             }
@@ -184,10 +191,14 @@ pub fn parse_block_lines(block: &str) -> Result<Vec<Command>> {
     let mut cmds = Vec::new();
     for line in block.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') { continue; }
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
         for part in line.split(';') {
             let part = part.trim();
-            if part.is_empty() { continue; }
+            if part.is_empty() {
+                continue;
+            }
             cmds.push(super::parse(part)?);
         }
     }
@@ -201,7 +212,7 @@ pub fn find_keyword(s: &str, keyword: &str) -> Option<usize> {
     // match_indices only yields char boundaries, so multibyte text is safe.
     s.match_indices(keyword).map(|(pos, _)| pos).find(|&pos| {
         let before_ok = pos == 0 || s.as_bytes()[pos - 1].is_ascii_whitespace();
-        let after_ok  = pos + keyword.len() == s.len()
+        let after_ok = pos + keyword.len() == s.len()
             || s.as_bytes()[pos + keyword.len()].is_ascii_whitespace();
         before_ok && after_ok
     })
@@ -214,7 +225,11 @@ fn expand_glob(pattern: &str) -> Vec<String> {
                 .filter_map(|p| p.ok())
                 .map(|p| p.display().to_string())
                 .collect();
-            if results.is_empty() { vec![pattern.to_string()] } else { results }
+            if results.is_empty() {
+                vec![pattern.to_string()]
+            } else {
+                results
+            }
         }
         Err(_) => vec![pattern.to_string()],
     }

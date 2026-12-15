@@ -1,22 +1,21 @@
+use crate::executor::builtin::pkg::registry::BinEntry;
 /**
  * PATH: src/executor/builtin/pkg/meta.rs
- * 
+ *
  * This file defines and manages the persistent package
  * metadata layer for RSHELL system by:
- * 
+ *
  * -> Defines a meta data model
  * -> serializes that model to disk (meta.json)
  * -> deserializes it back into memory
  */
-
 use std::path::PathBuf;
-use crate::executor::builtin::pkg::registry::BinEntry;
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Meta {
-    pub name:    String,
+    pub name: String,
     pub version: String,
-    pub bins:    Vec<BinEntry>,
+    pub bins: Vec<BinEntry>,
 }
 
 pub fn write_meta(dir: &PathBuf, meta: &Meta) -> anyhow::Result<()> {

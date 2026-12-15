@@ -9,7 +9,10 @@ fn write_then_read_meta_roundtrips() {
     let meta = Meta {
         name: "jq".to_string(),
         version: "1.7".to_string(),
-        bins: vec![BinEntry { path: "bin/jq".to_string(), shim: "jq".to_string() }],
+        bins: vec![BinEntry {
+            path: "bin/jq".to_string(),
+            shim: "jq".to_string(),
+        }],
     };
     write_meta(&dir, &meta).unwrap();
 
