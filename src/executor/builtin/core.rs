@@ -233,62 +233,20 @@ pub fn builtin_which(args: &[String]) -> i32 {
         return 1;
     }
 
-    let builtins = [
-        "cd",
-        "pwd",
-        "echo",
-        "export",
-        "unset",
-        "alias",
-        "unalias",
-        "history",
-        "source",
-        "help",
-        "jobs",
-        "fg",
-        "bg",
-        "kill",
-        "clear",
-        "cls",
-        "exit",
-        "quit",
-        "ls",
-        "true",
-        "false",
-        "test",
-        "functions",
-        "sleep",
-        "touch",
-        "mkdir",
-        "rm",
-        "cp",
-        "mv",
-        "cat",
-        "which",
-        "pushd",
-        "popd",
-        "dirs",
-        "grep",
-    ];
-
-    let sep = if cfg!(windows) { ';' } else { ':' };
-    let path_var = std::env::var("PATH").unwrap_or_default();
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
     let mut code = 0;
 
     for name in &args[1..] {
-        if builtins.contains(&name.as_str()) {
+        if super::is_builtin(name) {
             println!("{}: shell builtin", name);
             continue;
         }
 
         let mut found = false;
-        'outer: for dir in path_var.split(sep) {
-            let base = std::path::Path::new(dir).join(name);
+        'outer: for dir in std::env::split_paths(&path_var) {
+            let base = dir.join(name);
             let candidates = if cfg!(windows) {
-                vec![
-                    base.clone(),
-                    std::path::Path::new(dir).join(format!("{}.exe", name)),
-                ]
+                vec![base.clone(), dir.join(format!("{}.exe", name))]
             } else {
                 vec![base]
             };
@@ -413,156 +371,84 @@ pub fn builtin_help_topic(args: &[String]) -> i32 {
 }
 
 fn help_topic(topic: &str) -> i32 {
+    use super::table::Category;
+
     match topic {
-        "overview" | "help" => {
-            println!(
-                r#"
+        "overview" | "help" => print_help_overview(),
+        "scripting" | "script" => print_help_scripting(),
+        "all" => {
+            for category in Category::ALL {
+                print_help_category(category);
+            }
+            print_help_scripting();
+        }
+        _ => match Category::ALL
+            .into_iter()
+            .find(|c| c.topics().contains(&topic))
+        {
+            Some(category) => print_help_category(category),
+            None => {
+                eprintln!(
+                    "help: unknown topic '{}' — type 'help' for a list of topics",
+                    topic
+                );
+                return 1;
+            }
+        },
+    }
+    0
+}
+
+fn print_help_overview() {
+    use super::table::{in_category, Category};
+
+    println!(
+        r#"
 ╔══════════════════════════════════════════════╗
 ║          rshell  —  Built-in Commands        ║
 ╚══════════════════════════════════════════════╝
 
   Type 'help <topic>' for details on a topic.
 
-  Topics:
-    help nav          Navigation  (cd, pushd, popd ...)
-    help files        Files       (ls, cp, mv, rm ...)
-    help search       Search      (grep, find)
-    help text         Text        (head, tail, wc, sort ...)
-    help shell        Shell       (alias, export, history ...)
-    help editor       Editor      (mini)
-    help jobs         Job Control (jobs, fg, bg ...)
-    help pkg          Packages    (install, uninstall ...)
-    help scripting    Scripting   (if, for, $VAR, globs ...)
-    help all          Show everything at once
-"#
-            );
-        }
+  Topics:"#
+    );
+    for category in Category::ALL {
+        let examples: Vec<&str> = in_category(category).map(|b| b.names[0]).take(3).collect();
+        let more = if in_category(category).count() > 3 {
+            " ..."
+        } else {
+            ""
+        };
+        println!(
+            "    help {:<12} {:<12}({}{})",
+            category.topics()[0],
+            category.title(),
+            examples.join(", "),
+            more
+        );
+    }
+    println!("    help scripting    Scripting   (if, for, $VAR, globs ...)");
+    println!("    help all          Show everything at once");
+    println!();
+}
 
-        "nav" | "navigation" => {
-            println!(
-                r#"
-  Navigation:
-    cd [dir]           Change directory (- for previous, ~ for home)
-    pwd                Print working directory
-    pushd [dir]        Push directory onto stack and cd
-    popd               Pop directory stack and cd back
-    dirs               Show directory stack
-"#
-            );
-        }
+fn print_help_category(category: super::table::Category) {
+    println!();
+    println!("  {}:", category.title());
+    for builtin in super::table::in_category(category) {
+        println!("    {:<26} {}", builtin.usage, builtin.summary);
+    }
+    let notes = category.notes();
+    if !notes.is_empty() {
+        println!();
+        print!("{}", notes);
+    }
+    println!();
+}
 
-        "files" | "file" => {
-            println!(
-                r#"
-  Files:
-    ls [-la] [dir]     List directory contents
-    mkdir [-p] DIR     Create directory
-    rm [-rf] FILE      Remove file or directory
-    cp [-r] SRC DEST   Copy file or directory
-    mv SRC DEST        Move or rename file
-    cat FILE           Print file contents
-    touch FILE         Create or update file timestamp
-    chmod MODE FILE    Change file permissions
-    ln [-s] SRC DEST   Create hard or symbolic link
-"#
-            );
-        }
-
-        "search" => {
-            println!(
-                r#"
-  Search:
-    grep [-rnivc] PAT [FILE]   Search for pattern in files
-      -r  recursive   -n  line numbers   -i  ignore case
-      -v  invert      -c  count matches
-    find [DIR] [-name PATTERN] Search for files by name
-"#
-            );
-        }
-
-        "text" => {
-            println!(
-                r#"
-  Text Processing:
-    head [-n N] FILE   Show first N lines (default 10)
-    tail [-n N] FILE   Show last N lines (default 10)
-    wc [-lwc] FILE     Count lines (-l), words (-w), chars (-c)
-    sort [-rn] FILE    Sort lines (-r reverse, -n numeric)
-    uniq [-c] FILE     Remove duplicate lines (-c count)
-    xargs CMD          Build and run commands from stdin
-    env                Show all environment variables
-"#
-            );
-        }
-
-        "shell" => {
-            println!(
-                r#"
-  Shell:
-    echo [-n] [args]   Print text (-n no newline)
-    export [VAR=VAL]   Set or show environment variables
-    unset VAR          Remove environment variable
-    alias [k=v]        Set or show aliases
-    unalias NAME       Remove alias
-    history            Show command history
-    source FILE        Execute commands from a file
-    functions          List defined shell functions
-    which CMD          Show path to a command
-    clear / cls        Clear the screen
-    sleep SECS         Wait for N seconds
-    help [topic]       Show this help
-    exit               Exit rshell
-"#
-            );
-        }
-
-        "editor" | "mini" => {
-            println!(
-                r#"
-  Editor:
-    mini FILE          Open file in built-in text editor
-
-    Keybindings:
-      Ctrl+S           Save
-      Ctrl+Z           Undo
-      Ctrl+Q           Quit
-      Arrow keys       Move cursor
-      Home / End       Start / end of line
-
-    Syntax highlighting is applied automatically based on
-    file extension: .rs  .py  .js  .ts  .sh
-"#
-            );
-        }
-
-        "jobs" | "job" => {
-            println!(
-                r#"
-  Job Control:
-    jobs               List background jobs
-    fg [%id]           Bring job to foreground
-    bg [%id]           Resume stopped job in background
-    kill [%id|pid]     Kill a job or process
-    cmd &              Run command in background
-    Ctrl+Z             Suspend foreground job
-"#
-            );
-        }
-
-        "pkg" | "packages" | "package" => {
-            println!(
-                r#"
-  Package Manager:
-    pkg list           List installed packages
-    install PKG        Download and install a package
-    uninstall PKG      Remove an installed package
-"#
-            );
-        }
-
-        "scripting" | "script" => {
-            println!(
-                r#"
+fn print_help_scripting() {
+    println!(
+        r#"
   Scripting:
     Control flow:
       if CMD; then ... fi
@@ -590,32 +476,5 @@ fn help_topic(topic: &str) -> i32 {
     |   pipe      &&  and    ||  or    ;  sequence   &  background
     >   stdout    >>  append  <  stdin  2>  stderr
 "#
-            );
-        }
-
-        "all" => {
-            for t in &[
-                "nav",
-                "files",
-                "search",
-                "text",
-                "shell",
-                "editor",
-                "jobs",
-                "pkg",
-                "scripting",
-            ] {
-                help_topic(t);
-            }
-        }
-
-        _ => {
-            eprintln!(
-                "help: unknown topic '{}' — type 'help' for a list of topics",
-                topic
-            );
-            return 1;
-        }
-    }
-    0
+    );
 }

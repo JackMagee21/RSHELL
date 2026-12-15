@@ -31,7 +31,7 @@ Decided 2026-12-15 in an interview with the project owner. This is the reference
 - Arithmetic: overflow can panic, trailing garbage is accepted, and POSIX operators (comparison, logical, bitwise, assignment) are missing.
 
 ### Same-everywhere
-- Builtin names are kept in five hand-maintained lists that already disagree. Replace them with one table that dispatch, pipelines, `which`, suggestions and completion all read from.
+- ~~Builtin names are kept in five hand-maintained lists that already disagree.~~ Done: `BUILTINS` in `src/executor/builtin/table.rs` is now the one table.
 - Make sure builtins win over system commands, and add `command` and `type`.
 - `find_closest_command` in `util.rs` splits PATH on `:` even on Windows.
 - Builtin behaviour and flags should be the same on every OS, with tests that run on each.

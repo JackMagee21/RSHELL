@@ -122,40 +122,9 @@ pub fn complete_commands(partial: &str) -> Vec<String> {
     commands
 }
 
-/// Shell builtin names for completion
-pub fn builtin_names() -> &'static [&'static str] {
-    &[
-        "cd",
-        "pwd",
-        "echo",
-        "export",
-        "unset",
-        "alias",
-        "unalias",
-        "history",
-        "source",
-        "help",
-        "jobs",
-        "fg",
-        "bg",
-        "kill",
-        "clear",
-        "cls",
-        "exit",
-        "quit",
-        "ls",
-        "true",
-        "false",
-        "test",
-        "functions",
-        "sleep",
-        "touch",
-        "mkdir",
-        "rm",
-        "cp",
-        "mv",
-        "cat",
-    ]
+/// Shell builtin names for completion, aliases included.
+pub fn builtin_names() -> Vec<&'static str> {
+    crate::executor::builtin::all_names().collect()
 }
 
 #[cfg(test)]
