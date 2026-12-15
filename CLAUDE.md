@@ -80,6 +80,6 @@ Subagents in `.claude/agents/`, each covering one area:
 
 ## Repo quirks
 
-- `.claude/worktrees/refactor-api/` is a committed, older copy of the source tree. Exclude it when grepping or editing, or you will hit duplicate matches.
+- `.claude/worktrees/refactor-api/` may exist locally as an older copy of the source tree (git ignores it). Exclude it when grepping or editing, or you will hit duplicate matches. Within `.claude/`, only `agents/` and `settings.json` are tracked.
 - `Makefile` is listed in `.gitignore` but is tracked, so changes to it are still committed.
 - Error messages use mixed prefixes (`rshell:` and the older `myshell:`).
