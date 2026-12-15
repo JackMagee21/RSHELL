@@ -24,7 +24,7 @@ pub fn expand_arithmetic(shell: &Shell, s: &str) -> String {
                 Ok(val) => result.push_str(&val.to_string()),
                 Err(e) => {
                     eprintln!("myshell: arithmetic: {}", e);
-                    result.push_str("0");
+                    result.push('0');
                 }
             }
             rest = &after[end + 2..];
@@ -174,12 +174,10 @@ fn expand_command_substitution(shell: &Shell, s: &str) -> String {
             .envs(&shell.env)
             .output();
 
-        match output {
-            Ok(out) => {
-                let text = String::from_utf8_lossy(&out.stdout);
-                result.push_str(text.trim_end_matches('\n'));
-            }
-            Err(_) => {} // silently expand to empty on failure
+        // Expands to nothing if the command can't be run
+        if let Ok(out) = output {
+            let text = String::from_utf8_lossy(&out.stdout);
+            result.push_str(text.trim_end_matches('\n'));
         }
     }
 
@@ -206,12 +204,12 @@ fn parse_additive(s: &str) -> Result<(i64, &str)> {
     let (mut left, mut rest) = parse_multiplicative(s)?;
     loop {
         let r = rest.trim_start();
-        if r.starts_with('+') {
-            let (right, new_rest) = parse_multiplicative(r[1..].trim_start())?;
+        if let Some(r) = r.strip_prefix('+') {
+            let (right, new_rest) = parse_multiplicative(r.trim_start())?;
             left += right;
             rest = new_rest;
-        } else if r.starts_with('-') {
-            let (right, new_rest) = parse_multiplicative(r[1..].trim_start())?;
+        } else if let Some(r) = r.strip_prefix('-') {
+            let (right, new_rest) = parse_multiplicative(r.trim_start())?;
             left -= right;
             rest = new_rest;
         } else {
@@ -225,19 +223,19 @@ fn parse_multiplicative(s: &str) -> Result<(i64, &str)> {
     let (mut left, mut rest) = parse_unary(s)?;
     loop {
         let r = rest.trim_start();
-        if r.starts_with('*') {
-            let (right, new_rest) = parse_unary(r[1..].trim_start())?;
+        if let Some(r) = r.strip_prefix('*') {
+            let (right, new_rest) = parse_unary(r.trim_start())?;
             left *= right;
             rest = new_rest;
-        } else if r.starts_with('/') {
-            let (right, new_rest) = parse_unary(r[1..].trim_start())?;
+        } else if let Some(r) = r.strip_prefix('/') {
+            let (right, new_rest) = parse_unary(r.trim_start())?;
             if right == 0 {
                 anyhow::bail!("division by zero");
             }
             left /= right;
             rest = new_rest;
-        } else if r.starts_with('%') {
-            let (right, new_rest) = parse_unary(r[1..].trim_start())?;
+        } else if let Some(r) = r.strip_prefix('%') {
+            let (right, new_rest) = parse_unary(r.trim_start())?;
             if right == 0 {
                 anyhow::bail!("modulo by zero");
             }
@@ -252,11 +250,11 @@ fn parse_multiplicative(s: &str) -> Result<(i64, &str)> {
 
 fn parse_unary(s: &str) -> Result<(i64, &str)> {
     let s = s.trim_start();
-    if s.starts_with('-') {
-        let (val, rest) = parse_primary(s[1..].trim_start())?;
+    if let Some(r) = s.strip_prefix('-') {
+        let (val, rest) = parse_primary(r.trim_start())?;
         Ok((-val, rest))
-    } else if s.starts_with('+') {
-        parse_primary(s[1..].trim_start())
+    } else if let Some(r) = s.strip_prefix('+') {
+        parse_primary(r.trim_start())
     } else {
         parse_primary(s)
     }
@@ -264,13 +262,11 @@ fn parse_unary(s: &str) -> Result<(i64, &str)> {
 
 fn parse_primary(s: &str) -> Result<(i64, &str)> {
     let s = s.trim_start();
-    if s.starts_with('(') {
-        let (val, rest) = parse_additive(s[1..].trim_start())?;
-        let rest = rest.trim_start();
-        if rest.starts_with(')') {
-            Ok((val, &rest[1..]))
-        } else {
-            anyhow::bail!("expected closing )");
+    if let Some(r) = s.strip_prefix('(') {
+        let (val, rest) = parse_additive(r.trim_start())?;
+        match rest.trim_start().strip_prefix(')') {
+            Some(rest) => Ok((val, rest)),
+            None => anyhow::bail!("expected closing )"),
         }
     } else {
         let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());

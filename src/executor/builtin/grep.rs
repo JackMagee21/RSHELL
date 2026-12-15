@@ -53,6 +53,13 @@ pub fn builtin_grep(args: &[String]) -> i32 {
         return 1;
     }
 
+    let opts = GrepOpts {
+        search_pat,
+        ignore_case,
+        invert,
+        line_nums,
+        count_only,
+    };
     let mut total_matches = 0i32;
     let multiple_files = files.len() > 1 || recursive;
 
@@ -60,30 +67,12 @@ pub fn builtin_grep(args: &[String]) -> i32 {
         let path = std::path::Path::new(file);
         if path.is_dir() {
             if recursive {
-                total_matches += grep_dir(
-                    path,
-                    &search_pat,
-                    &pattern,
-                    ignore_case,
-                    invert,
-                    line_nums,
-                    count_only,
-                    multiple_files,
-                );
+                total_matches += grep_dir(path, &opts);
             } else {
                 eprintln!("grep: {}: is a directory (use -r)", file);
             }
         } else {
-            total_matches += grep_file(
-                path,
-                file,
-                &search_pat,
-                ignore_case,
-                invert,
-                line_nums,
-                count_only,
-                multiple_files,
-            );
+            total_matches += grep_file(path, file, &opts, multiple_files);
         }
     }
 
@@ -94,16 +83,17 @@ pub fn builtin_grep(args: &[String]) -> i32 {
     }
 }
 
-fn grep_dir(
-    dir: &std::path::Path,
-    search_pat: &str,
-    original_pat: &str,
+/// Matching options shared by every file grep looks at.
+struct GrepOpts {
+    /// The pattern, already lowercased when `ignore_case` is set.
+    search_pat: String,
     ignore_case: bool,
     invert: bool,
     line_nums: bool,
     count_only: bool,
-    _multiple_files: bool,
-) -> i32 {
+}
+
+fn grep_dir(dir: &std::path::Path, opts: &GrepOpts) -> i32 {
     let mut total = 0;
     let Ok(entries) = std::fs::read_dir(dir) else {
         return 0;
@@ -112,27 +102,9 @@ fn grep_dir(
         let path = entry.path();
         let name = path.display().to_string();
         if path.is_dir() {
-            total += grep_dir(
-                &path,
-                search_pat,
-                original_pat,
-                ignore_case,
-                invert,
-                line_nums,
-                count_only,
-                true,
-            );
+            total += grep_dir(&path, opts);
         } else {
-            total += grep_file(
-                &path,
-                &name,
-                search_pat,
-                ignore_case,
-                invert,
-                line_nums,
-                count_only,
-                true,
-            );
+            total += grep_file(&path, &name, opts, true);
         }
     }
     total
@@ -141,13 +113,16 @@ fn grep_dir(
 fn grep_file(
     path: &std::path::Path,
     display_name: &str,
-    search_pat: &str,
-    ignore_case: bool,
-    invert: bool,
-    line_nums: bool,
-    count_only: bool,
+    opts: &GrepOpts,
     show_filename: bool,
 ) -> i32 {
+    let search_pat = opts.search_pat.as_str();
+    let (ignore_case, invert, line_nums, count_only) = (
+        opts.ignore_case,
+        opts.invert,
+        opts.line_nums,
+        opts.count_only,
+    );
     let content = match std::fs::read_to_string(path) {
         Ok(c) => c,
         Err(_) => return 0,

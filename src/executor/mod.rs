@@ -371,11 +371,7 @@ pub fn build_command(args: &[String], redirects: &[Redirect]) -> Result<Proc> {
                 cmd.stdout(Stdio::from(f));
             }
             Redirect::StdoutAppend(file) => {
-                let f = OpenOptions::new()
-                    .write(true)
-                    .create(true)
-                    .append(true)
-                    .open(file)?;
+                let f = OpenOptions::new().create(true).append(true).open(file)?;
                 cmd.stdout(Stdio::from(f));
             }
             Redirect::StdinFrom(file) => {

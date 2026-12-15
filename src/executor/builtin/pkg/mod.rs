@@ -223,7 +223,7 @@ fn cmd_list() -> i32 {
     }
 
     entries.sort_by_key(|e| e.file_name());
-    println!("{:<20} {:<12} {}", "NAME", "VERSION", "COMMANDS");
+    println!("{:<20} {:<12} COMMANDS", "NAME", "VERSION");
     println!("{}", "-".repeat(55));
 
     for entry in entries {
@@ -351,8 +351,8 @@ fn cmd_search(query: Option<&str>) -> i32 {
 
     let packages_dir = rshell_packages_dir();
     println!(
-        "{:<20} {:<12} {:<10} {}",
-        "NAME", "VERSION", "STATUS", "DESCRIPTION"
+        "{:<20} {:<12} {:<10} DESCRIPTION",
+        "NAME", "VERSION", "STATUS"
     );
     println!("{}", "-".repeat(70));
 

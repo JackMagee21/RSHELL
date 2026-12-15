@@ -87,8 +87,8 @@ pub fn builtin_kill(shell: &mut Shell, args: &[String]) -> i32 {
         return 1;
     }
     let target = &args[1];
-    if target.starts_with('%') {
-        let id: usize = match target[1..].parse() {
+    if let Some(job_id) = target.strip_prefix('%') {
+        let id: usize = match job_id.parse() {
             Ok(n) => n,
             Err(_) => {
                 eprintln!("kill: invalid job id");

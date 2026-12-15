@@ -9,7 +9,7 @@ use crate::executor::builtin::pkg::registry::BinEntry;
  * -> serializes that model to disk (meta.json)
  * -> deserializes it back into memory
  */
-use std::path::PathBuf;
+use std::path::Path;
 
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Meta {
@@ -18,14 +18,14 @@ pub struct Meta {
     pub bins: Vec<BinEntry>,
 }
 
-pub fn write_meta(dir: &PathBuf, meta: &Meta) -> anyhow::Result<()> {
+pub fn write_meta(dir: &Path, meta: &Meta) -> anyhow::Result<()> {
     let path = dir.join("meta.json");
     let contents = serde_json::to_string_pretty(meta)?;
     std::fs::write(path, contents)?;
     Ok(())
 }
 
-pub fn read_meta(dir: &PathBuf) -> anyhow::Result<Meta> {
+pub fn read_meta(dir: &Path) -> anyhow::Result<Meta> {
     let path = dir.join("meta.json");
     let contents = std::fs::read_to_string(path)?;
     let meta = serde_json::from_str(&contents)?;

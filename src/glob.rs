@@ -54,11 +54,11 @@ fn expand_tilde(s: &str) -> String {
             .map(|h| normalise_path(&h.display().to_string()))
             .unwrap_or_else(|| "~".to_string());
     }
-    if s.starts_with("~/") {
+    if let Some(rest) = s.strip_prefix("~/") {
         let home = dirs::home_dir()
             .map(|h| normalise_path(&h.display().to_string()))
             .unwrap_or_else(|| "~".to_string());
-        return format!("{}/{}", home, &s[2..]);
+        return format!("{}/{}", home, rest);
     }
     s.to_string()
 }

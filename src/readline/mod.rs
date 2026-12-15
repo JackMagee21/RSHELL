@@ -52,7 +52,7 @@ impl Completer for ShellCompleter {
         // Work out the word we're completing
         let before_cursor = &line[..pos];
         let word_start = before_cursor
-            .rfind(|c: char| c == ' ' || c == '|' || c == ';' || c == '&')
+            .rfind([' ', '|', ';', '&'])
             .map(|i| i + 1)
             .unwrap_or(0);
 

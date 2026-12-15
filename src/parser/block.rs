@@ -153,11 +153,9 @@ pub fn extract_block(s: &str) -> Result<(String, Option<String>)> {
         let end = end.ok_or_else(|| anyhow::anyhow!("unclosed '{{'"))?;
         let body = s[1..end].trim().to_string();
         let after = s[end + 1..].trim();
-        let else_part = if after.starts_with("else") {
-            Some(after[4..].trim().to_string())
-        } else {
-            None
-        };
+        let else_part = after
+            .strip_prefix("else")
+            .map(|rest| rest.trim().to_string());
         Ok((body, else_part))
     } else {
         // Keyword style: then...fi

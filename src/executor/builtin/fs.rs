@@ -120,7 +120,7 @@ pub fn builtin_ls(shell: &Shell, args: &[String]) -> i32 {
                 println!();
             }
         }
-        if !names.is_empty() && names.len() % cols != 0 {
+        if !names.is_empty() && !names.len().is_multiple_of(cols) {
             println!();
         }
     }
@@ -383,9 +383,7 @@ fn parse_chmod_mode(mode_str: &str, current: u32) -> Option<u32> {
     // Symbolic e.g. +x, u+x, go-w, a+rx
     let mut mode = current;
     for part in mode_str.split(',') {
-        let who_end = part
-            .find(|c: char| matches!(c, '+' | '-' | '='))
-            .unwrap_or(part.len());
+        let who_end = part.find(['+', '-', '=']).unwrap_or(part.len());
         let (who, rest) = (&part[..who_end], &part[who_end..]);
         let who = if who.is_empty() { "a" } else { who };
         if rest.is_empty() {
