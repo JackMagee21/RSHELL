@@ -212,3 +212,43 @@ fn unterminated_quotes_and_substitutions_are_errors() {
     assert!(expand_word(&shell, "$(echo").is_err());
     assert!(expand_word(&shell, "${FOO").is_err());
 }
+
+#[test]
+fn odd_words_never_panic_expansion() {
+    use crate::test_inputs::{assert_no_panic, inputs, SHELL_TOKENS};
+    // No `(` or backtick: those would run commands.
+    let tokens: Vec<&str> = SHELL_TOKENS
+        .iter()
+        .copied()
+        .filter(|t| !t.contains('(') && !t.contains('`'))
+        .collect();
+    let mut shell = mk_shell();
+    shell.env.insert("x".into(), "a b * ".into());
+    assert_no_panic(&inputs(&tokens, 3, 5_000), |s| {
+        let _ = expand_word(&shell, s);
+        let _ = expand_word_single(&shell, s);
+    });
+}
+
+#[test]
+fn odd_arithmetic_never_panics() {
+    use crate::test_inputs::{assert_no_panic, inputs};
+    let tokens = [
+        "9223372036854775807",
+        "1",
+        "0",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "(",
+        ")",
+        " ",
+        "x",
+        "$",
+    ];
+    assert_no_panic(&inputs(&tokens, 4, 20_000), |s| {
+        let _ = eval_arithmetic(s);
+    });
+}

@@ -11,6 +11,8 @@ make test            # runs cargo test
 cargo test           # same thing, directly
 cargo test parser::  # only tests whose path starts with parser::
 cargo test rm_       # only tests whose name contains rm_
+cargo test --test inputs                # only the user-input tables
+cargo test -- --ignored                 # only the known-bug and not-yet-supported cases
 ```
 
 CI (`.github/workflows/ci.yml`) runs the tests, clippy and a formatting check on Linux, Windows and macOS (x64 and ARM) for every push to `main` and every pull request.
@@ -28,6 +30,18 @@ Unit tests use Rust's built-in test framework. Most modules keep their tests in 
 | `test` / `[` builtin | `src/executor/builtin/test.rs` | `src/executor/builtin/test/tests.rs` |
 | Filesystem builtins | `src/executor/builtin/fs.rs` | `src/executor/builtin/fs/tests.rs` |
 | Other builtins | `src/executor/builtin/*` | `*/tests.rs` next to each one |
+| End to end (real binary, `-c`) | everything | `tests/cli.rs` |
+| What users type: ~230 inputs | everything | `tests/inputs.rs` |
+| Never-panics sweeps | tokenizer, parser, line splitter, expansion, arithmetic | `odd_*` tests, using `src/test_inputs.rs` |
+
+### User-input tests
+
+- **`tests/inputs.rs`** holds tables of `(name, script, expected stdout, expected status)`, one test per area: quoting, variables, assignments, `$(…)`, arithmetic, globs, lists, pipelines, redirects, control flow, functions, whitespace, builtins, arguments, `~`. Each case runs in a fresh scratch folder holding the same fixture files. The expected results come from `/bin/sh` wherever RShell agrees with POSIX; deliberate differences have a comment.
+- **Known bugs** are `#[ignore]` tests that state the correct result: `known_bugs` and `not_yet_supported` in `tests/inputs.rs`, plus two in `src/shell/script/tests.rs`. `cargo test -- --ignored` lists what's still broken. When a fix makes a case pass, move it into its group.
+- **Never-panics sweeps** (`odd_*`) feed every combination of up to 3 tricky tokens (quotes, `$(`, `;`, keywords, `é`…) plus 20,000 random longer strings to each parsing stage. A crash names the input that caused it.
+- **Prompt completeness** (`prompt_input_*` in `src/shell/script/tests.rs`) lists what makes the interactive prompt wait for more input (`...`) and what runs right away.
+
+To add a case, add a line to the right table in `tests/inputs.rs`. To get the expected result, run the script with `/bin/sh -c` in a folder holding the same fixture files.
 
 ## Conventions
 

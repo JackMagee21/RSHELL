@@ -73,6 +73,8 @@ Unit tests sit next to the code: `foo.rs` declares `#[cfg(test)] mod tests;`, an
 - Filesystem tests use their own scratch dir under `std::env::temp_dir()`, named after the test, and remove it at the end. They never write inside the repo.
 - Unix-only behaviour (e.g. `chmod` parsing) is gated with `#[cfg(unix)]`.
 
+`tests/inputs.rs` holds about 230 table-driven input cases (the expected results come from `/bin/sh`). Known bugs are `#[ignore]` cases that state the correct result: run `cargo test -- --ignored` to list them, and move a case into its group once it passes. `odd_*` tests sweep thousands of generated inputs (`src/test_inputs.rs`) to make sure nothing panics.
+
 `test docs/README.md` lists known untested or questionable behaviour (unterminated quotes accepted, trailing garbage in arithmetic, possible `i64` overflow panic, untested `pkg/`, `executor/mod.rs`, `shell/`). `test docs/failure-cases.md` documents the failure-case tests.
 
 ## Direction
