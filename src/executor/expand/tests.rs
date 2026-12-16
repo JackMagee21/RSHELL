@@ -91,7 +91,10 @@ fn expand_vars_exit_code_and_pid() {
     let mut shell = mk_shell();
     shell.last_exit_code = 42;
     assert_eq!(expand_vars(&shell, "code=$?"), "code=42");
-    assert_eq!(expand_vars(&shell, "pid=$$"), format!("pid={}", std::process::id()));
+    assert_eq!(
+        expand_vars(&shell, "pid=$$"),
+        format!("pid={}", std::process::id())
+    );
 }
 
 #[test]

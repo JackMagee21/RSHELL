@@ -99,7 +99,10 @@ fn file_and_directory_checks_use_real_filesystem() {
 fn expands_variables_and_arithmetic_in_operands() {
     let mut shell = mk_shell();
     shell.env.insert("N".to_string(), "5".to_string());
-    let args: Vec<String> = ["test", "$N", "-eq", "$((2+3))"].iter().map(|s| s.to_string()).collect();
+    let args: Vec<String> = ["test", "$N", "-eq", "$((2+3))"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
     assert_eq!(builtin_test(&shell, &args), 0);
 }
 

@@ -1,9 +1,9 @@
 /**
  * PATH: src/executor/builtin/pkg/install.rs
- * 
+ *
  * This file impliments a installation engine of the package manager,
  * it handles the concrete mechanics of turning a package URL into:
- * 
+ *
  * -> Downloaded bytes
  * -> Extracted files
  * -> Exectuable binaries
@@ -11,7 +11,7 @@
  *
  */
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use crate::executor::builtin::pkg::{
     paths::rshell_bin_dir,
@@ -28,14 +28,16 @@ pub fn download(url: &str) -> anyhow::Result<Vec<u8>> {
 
     // ureq doesn't expose content-length directly so we
     // read into a buffer with progress reported by bytes read
-    let mut buf        = Vec::new();
+    let mut buf = Vec::new();
     let mut downloaded = 0u64;
-    let mut chunk      = [0u8; 8192];
-    let mut reader     = response.into_reader();
+    let mut chunk = [0u8; 8192];
+    let mut reader = response.into_reader();
 
     loop {
         let n = reader.read(&mut chunk)?;
-        if n == 0 { break; }
+        if n == 0 {
+            break;
+        }
         buf.extend_from_slice(&chunk[..n]);
         downloaded += n as u64;
         // No total available without content-length header
@@ -48,7 +50,7 @@ pub fn download(url: &str) -> anyhow::Result<Vec<u8>> {
 
 // ── Extraction ────────────────────────────────────────────────────────────────
 
-pub fn extract(data: &[u8], url: &str, dest: &PathBuf) -> anyhow::Result<()> {
+pub fn extract(data: &[u8], url: &str, dest: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dest)?;
     if url.ends_with(".zip") {
         extract_zip(data, dest)
@@ -57,20 +59,20 @@ pub fn extract(data: &[u8], url: &str, dest: &PathBuf) -> anyhow::Result<()> {
     } else if url.ends_with(".tar.xz") {
         extract_tar_xz(data, dest)
     } else if url.ends_with(".exe") {
-        let filename = url.split('/').last().unwrap_or("bin.exe");
+        let filename = url.split('/').next_back().unwrap_or("bin.exe");
         std::fs::write(dest.join(filename), data)?;
         Ok(())
     } else {
-        let filename = url.split('/').last().unwrap_or("bin");
+        let filename = url.split('/').next_back().unwrap_or("bin");
         std::fs::write(dest.join(filename), data)?;
         Ok(())
     }
 }
 
-fn extract_zip(data: &[u8], dest: &PathBuf) -> anyhow::Result<()> {
+fn extract_zip(data: &[u8], dest: &Path) -> anyhow::Result<()> {
     use std::io::Cursor;
     let mut archive = zip::ZipArchive::new(Cursor::new(data))?;
-    let total       = archive.len();
+    let total = archive.len();
     for i in 0..total {
         let mut file = archive.by_index(i)?;
         let Some(name) = file.enclosed_name() else {
@@ -81,7 +83,9 @@ fn extract_zip(data: &[u8], dest: &PathBuf) -> anyhow::Result<()> {
         if file.name().ends_with('/') {
             std::fs::create_dir_all(&out_path)?;
         } else {
-            if let Some(p) = out_path.parent() { std::fs::create_dir_all(p)?; }
+            if let Some(p) = out_path.parent() {
+                std::fs::create_dir_all(p)?;
+            }
             let mut out = std::fs::File::create(&out_path)?;
             std::io::copy(&mut file, &mut out)?;
         }
@@ -90,23 +94,23 @@ fn extract_zip(data: &[u8], dest: &PathBuf) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn extract_tar_gz(data: &[u8], dest: &PathBuf) -> anyhow::Result<()> {
+fn extract_tar_gz(data: &[u8], dest: &Path) -> anyhow::Result<()> {
     use std::io::Cursor;
-    let gz      = flate2::read::GzDecoder::new(Cursor::new(data));
+    let gz = flate2::read::GzDecoder::new(Cursor::new(data));
     let mut tar = tar::Archive::new(gz);
     unpack_tar_with_progress(&mut tar, dest)
 }
 
-fn extract_tar_xz(data: &[u8], dest: &PathBuf) -> anyhow::Result<()> {
+fn extract_tar_xz(data: &[u8], dest: &Path) -> anyhow::Result<()> {
     use std::io::Cursor;
-    let xz      = xz2::read::XzDecoder::new(Cursor::new(data));
+    let xz = xz2::read::XzDecoder::new(Cursor::new(data));
     let mut tar = tar::Archive::new(xz);
     unpack_tar_with_progress(&mut tar, dest)
 }
 
 fn unpack_tar_with_progress<R: std::io::Read>(
     tar: &mut tar::Archive<R>,
-    dest: &PathBuf,
+    dest: &Path,
 ) -> anyhow::Result<()> {
     let mut count = 0usize;
     for entry in tar.entries()? {
@@ -122,11 +126,11 @@ fn unpack_tar_with_progress<R: std::io::Read>(
 
 // ── Shims ─────────────────────────────────────────────────────────────────────
 
-pub fn create_shim(install_dir: &PathBuf, bin: &BinEntry) -> anyhow::Result<()> {
-    let bin_dir    = rshell_bin_dir();
+pub fn create_shim(install_dir: &Path, bin: &BinEntry) -> anyhow::Result<()> {
+    let bin_dir = rshell_bin_dir();
     std::fs::create_dir_all(&bin_dir)?;
     let actual_bin = install_dir.join(&bin.path);
-    let shim_path  = bin_dir.join(&bin.shim);
+    let shim_path = bin_dir.join(&bin.shim);
 
     #[cfg(unix)]
     {
@@ -134,15 +138,17 @@ pub fn create_shim(install_dir: &PathBuf, bin: &BinEntry) -> anyhow::Result<()> 
         if actual_bin.exists() {
             std::fs::set_permissions(&actual_bin, std::fs::Permissions::from_mode(0o755))?;
         }
-        if shim_path.exists() { std::fs::remove_file(&shim_path)?; }
+        if shim_path.exists() {
+            std::fs::remove_file(&shim_path)?;
+        }
         std::os::unix::fs::symlink(&actual_bin, &shim_path)?;
     }
 
     #[cfg(windows)]
     {
-        let stem     = bin.shim.trim_end_matches(".exe").trim_end_matches(".cmd");
+        let stem = bin.shim.trim_end_matches(".exe").trim_end_matches(".cmd");
         let cmd_shim = bin_dir.join(format!("{}.cmd", stem));
-        let content  = format!("@echo off\n\"{}\" %*\n", actual_bin.display());
+        let content = format!("@echo off\n\"{}\" %*\n", actual_bin.display());
         std::fs::write(&cmd_shim, &content)?;
         if actual_bin.exists() && !shim_path.exists() {
             let _ = std::fs::copy(&actual_bin, &shim_path);
@@ -155,7 +161,7 @@ pub fn create_shim(install_dir: &PathBuf, bin: &BinEntry) -> anyhow::Result<()> 
 // ── Filesystem helpers ────────────────────────────────────────────────────────
 
 /// Recursively collects all files (not directories) under `dir`.
-pub fn collect_files(dir: &PathBuf) -> Vec<PathBuf> {
+pub fn collect_files(dir: &Path) -> Vec<PathBuf> {
     let mut files = Vec::new();
     if let Ok(entries) = std::fs::read_dir(dir) {
         for entry in entries.flatten() {

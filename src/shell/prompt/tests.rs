@@ -3,7 +3,10 @@ use super::*;
 
 #[test]
 fn shortens_long_paths_to_last_two_components() {
-    assert_eq!(shorten_path("/home/user/projects/rshell"), "projects/rshell");
+    assert_eq!(
+        shorten_path("/home/user/projects/rshell"),
+        "projects/rshell"
+    );
 }
 
 #[test]
@@ -19,5 +22,8 @@ fn handles_root() {
 
 #[test]
 fn normalises_windows_separators() {
-    assert_eq!(shorten_path("C:\\Users\\me\\projects\\rshell"), "projects/rshell");
+    assert_eq!(
+        shorten_path("C:\\Users\\me\\projects\\rshell"),
+        "projects/rshell"
+    );
 }

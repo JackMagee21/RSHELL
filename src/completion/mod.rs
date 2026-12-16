@@ -38,7 +38,8 @@ pub fn complete_path(partial: &str) -> Vec<String> {
     let (dir, prefix) = if expanded.contains('/') {
         let p = std::path::Path::new(&expanded);
         let dir = p.parent().unwrap_or(std::path::Path::new("."));
-        let prefix = p.file_name()
+        let prefix = p
+            .file_name()
             .map(|f| f.to_string_lossy().to_string())
             .unwrap_or_default();
         (dir.to_path_buf(), prefix)
@@ -72,7 +73,11 @@ pub fn complete_path(partial: &str) -> Vec<String> {
                     full
                 }
             } else {
-                if is_dir { format!("{}/", name) } else { name }
+                if is_dir {
+                    format!("{}/", name)
+                } else {
+                    name
+                }
             };
 
             matches.push(completion);
@@ -89,7 +94,9 @@ pub fn complete_commands(partial: &str) -> Vec<String> {
     let mut commands = Vec::new();
 
     for dir in path_var.split(':') {
-        let Ok(entries) = std::fs::read_dir(dir) else { continue };
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            continue;
+        };
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().to_string();
             if name.starts_with(partial) {
@@ -118,11 +125,36 @@ pub fn complete_commands(partial: &str) -> Vec<String> {
 /// Shell builtin names for completion
 pub fn builtin_names() -> &'static [&'static str] {
     &[
-        "cd", "pwd", "echo", "export", "unset", "alias", "unalias",
-        "history", "source", "help", "jobs", "fg", "bg", "kill",
-        "clear", "cls", "exit", "quit", "ls", "true", "false",
-        "test", "functions", "sleep", "touch", "mkdir",
-        "rm", "cp", "mv", "cat",
+        "cd",
+        "pwd",
+        "echo",
+        "export",
+        "unset",
+        "alias",
+        "unalias",
+        "history",
+        "source",
+        "help",
+        "jobs",
+        "fg",
+        "bg",
+        "kill",
+        "clear",
+        "cls",
+        "exit",
+        "quit",
+        "ls",
+        "true",
+        "false",
+        "test",
+        "functions",
+        "sleep",
+        "touch",
+        "mkdir",
+        "rm",
+        "cp",
+        "mv",
+        "cat",
     ]
 }
 

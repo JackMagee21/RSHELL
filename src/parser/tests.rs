@@ -24,7 +24,9 @@ fn simple_command() {
 fn background_flag_is_set_and_stripped_from_args() {
     let cmd = parse("sleep 5 &").unwrap();
     match cmd {
-        Command::Simple { args, background, .. } => {
+        Command::Simple {
+            args, background, ..
+        } => {
             assert!(background);
             assert_eq!(args, vec!["sleep", "5"]);
         }
@@ -94,7 +96,11 @@ fn sequence_splits_on_semicolon() {
 fn if_then_fi_parses_condition_and_body() {
     let cmd = parse("if true; then echo yes; fi").unwrap();
     match cmd {
-        Command::If { condition, body, else_body } => {
+        Command::If {
+            condition,
+            body,
+            else_body,
+        } => {
             assert_eq!(simple_args(&condition), &["true"]);
             assert_eq!(body.len(), 1);
             assert!(else_body.is_none());
@@ -107,7 +113,10 @@ fn if_then_fi_parses_condition_and_body() {
 fn if_else_fi_parses_else_body() {
     let cmd = parse("if false; then echo a; else echo b; fi").unwrap();
     match cmd {
-        Command::If { else_body: Some(else_body), .. } => {
+        Command::If {
+            else_body: Some(else_body),
+            ..
+        } => {
             assert_eq!(else_body.len(), 1);
             assert_eq!(simple_args(&else_body[0]), &["echo", "b"]);
         }
@@ -178,11 +187,11 @@ fn redirect_followed_by_operator_is_an_error() {
 
 #[test]
 fn for_loop_missing_parts_is_an_error() {
-    assert!(parse("for").is_err());                       // no variable
-    assert!(parse("for i").is_err());                     // no 'in'
-    assert!(parse("for i a b; do echo; done").is_err());  // 'in' missing
-    assert!(parse("for i in a b c").is_err());            // no 'do' or '{'
-    assert!(parse("for i in").is_err());                  // no items or body
+    assert!(parse("for").is_err()); // no variable
+    assert!(parse("for i").is_err()); // no 'in'
+    assert!(parse("for i a b; do echo; done").is_err()); // 'in' missing
+    assert!(parse("for i in a b c").is_err()); // no 'do' or '{'
+    assert!(parse("for i in").is_err()); // no items or body
 }
 
 #[test]
@@ -208,7 +217,10 @@ fn unclosed_brace_block_is_an_error_not_a_panic() {
 fn brace_block_with_multibyte_chars_keeps_else() {
     // Byte offsets, not char offsets, must be used to find the closing brace.
     match parse("if true { echo é } else { echo b }").unwrap() {
-        Command::If { else_body: Some(else_body), .. } => {
+        Command::If {
+            else_body: Some(else_body),
+            ..
+        } => {
             assert_eq!(else_body.len(), 1);
         }
         other => panic!("expected If with else, got {:?}", other),

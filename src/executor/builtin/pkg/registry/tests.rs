@@ -26,11 +26,14 @@ fn deserializes_a_minimal_registry() {
 #[test]
 fn the_committed_registry_json_is_valid() {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("registry/registry.json");
-    let content = std::fs::read_to_string(&path)
-        .expect("registry/registry.json should exist in the repo");
+    let content =
+        std::fs::read_to_string(&path).expect("registry/registry.json should exist in the repo");
     let registry: Registry = serde_json::from_str(&content)
         .expect("registry/registry.json should deserialize into Registry");
-    assert!(!registry.packages.is_empty(), "registry should list at least one package");
+    assert!(
+        !registry.packages.is_empty(),
+        "registry should list at least one package"
+    );
     for (name, pkg) in &registry.packages {
         assert!(
             pkg.windows.is_some() || pkg.linux.is_some() || pkg.macos.is_some(),

@@ -1,15 +1,13 @@
 // src/readline/mod.rs
 // Line editor with Ctrl+C, Ctrl+L, and tab completion
 
-
+use crate::completion;
 use reedline::{
-    DefaultHinter, FileBackedHistory, Reedline, ReedlineEvent, Signal,
-    Prompt, PromptEditMode, PromptHistorySearch, PromptHistorySearchStatus,
-    Completer, Suggestion, Span, KeyCode, KeyModifiers, Emacs,
-    ReedlineMenu, ColumnarMenu, MenuBuilder,
+    ColumnarMenu, Completer, DefaultHinter, Emacs, FileBackedHistory, KeyCode, KeyModifiers,
+    MenuBuilder, Prompt, PromptEditMode, PromptHistorySearch, PromptHistorySearchStatus, Reedline,
+    ReedlineEvent, ReedlineMenu, Signal, Span, Suggestion,
 };
 use std::borrow::Cow;
-use crate::completion;
 
 // ── Prompt ───────────────────────────────────────────────────────────────────
 
@@ -54,7 +52,7 @@ impl Completer for ShellCompleter {
         // Work out the word we're completing
         let before_cursor = &line[..pos];
         let word_start = before_cursor
-            .rfind(|c: char| c == ' ' || c == '|' || c == ';' || c == '&')
+            .rfind([' ', '|', ';', '&'])
             .map(|i| i + 1)
             .unwrap_or(0);
 
@@ -110,15 +108,11 @@ impl ShellReadline {
 
         let history = Box::new(
             FileBackedHistory::with_file(1000, history_path)
-                .unwrap_or_else(|_| {
-                    FileBackedHistory::new(1000).expect("history init failed")
-                }),
+                .unwrap_or_else(|_| FileBackedHistory::new(1000).expect("history init failed")),
         );
 
         // Tab completion menu (shows list of options when multiple matches)
-        let completion_menu = Box::new(
-            ColumnarMenu::default().with_name("completion_menu")
-        );
+        let completion_menu = Box::new(ColumnarMenu::default().with_name("completion_menu"));
 
         // Custom keybindings
         let mut keybindings = reedline::default_emacs_keybindings();
@@ -171,7 +165,7 @@ impl ShellReadline {
             }
             Ok(Signal::CtrlC) => Err(ReadlineError::Interrupted),
             Ok(Signal::CtrlD) => Err(ReadlineError::Eof),
-            
+
             Err(e) => Err(ReadlineError::Other(e.to_string())),
         }
     }

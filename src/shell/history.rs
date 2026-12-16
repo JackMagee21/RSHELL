@@ -61,7 +61,10 @@ impl Shell {
 
         // !! — repeat last command
         if input == "!!" || input.starts_with("!! ") {
-            if let Some(last) = self.history.iter().rev()
+            if let Some(last) = self
+                .history
+                .iter()
+                .rev()
                 .find(|h| h.as_str() != "!!" && !h.starts_with("!!"))
             {
                 let suffix = input.strip_prefix("!!").unwrap_or("").trim();

@@ -10,9 +10,9 @@ mod history;
 mod persist;
 mod prompt;
 
+use anyhow::Result;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use anyhow::Result;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -33,7 +33,7 @@ impl std::fmt::Display for JobStatus {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             JobStatus::Running => write!(f, "Running"),
-            JobStatus::Done    => write!(f, "Done"),
+            JobStatus::Done => write!(f, "Done"),
         }
     }
 }
@@ -88,13 +88,17 @@ impl Shell {
             .and_then(|p| p.file_name().map(|n| n.to_string_lossy().to_string()))
             .unwrap_or_else(|| "rshell".to_string());
         shell.env.insert("0".to_string(), exe.clone());
-        unsafe { std::env::set_var("0", &exe); }
+        unsafe {
+            std::env::set_var("0", &exe);
+        }
 
         // Default aliases
-        shell.aliases.insert("ll".to_string(),  "ls -la".to_string());
-        shell.aliases.insert("la".to_string(),  "ls -a".to_string());
-        shell.aliases.insert("..".to_string(),  "cd ..".to_string());
-        shell.aliases.insert("...".to_string(), "cd ../..".to_string());
+        shell.aliases.insert("ll".to_string(), "ls -la".to_string());
+        shell.aliases.insert("la".to_string(), "ls -a".to_string());
+        shell.aliases.insert("..".to_string(), "cd ..".to_string());
+        shell
+            .aliases
+            .insert("...".to_string(), "cd ../..".to_string());
 
         // Add ~/.rshell/bin to PATH so installed packages are available
         let rshell_bin = crate::executor::builtin::pkg::rshell_bin_dir();
@@ -106,7 +110,9 @@ impl Shell {
             #[cfg(not(windows))]
             let sep = ":";
             let new_path = format!("{}{}{}", rshell_bin_str, sep, current_path);
-            unsafe { std::env::set_var("PATH", &new_path); }
+            unsafe {
+                std::env::set_var("PATH", &new_path);
+            }
             shell.env.insert("PATH".to_string(), new_path);
         }
         let _ = std::fs::create_dir_all(&rshell_bin);
@@ -120,10 +126,11 @@ impl Shell {
         for (id, job) in &self.jobs {
             #[cfg(unix)]
             {
-                let result = unsafe {
-                    libc::waitpid(job.pid as i32, std::ptr::null_mut(), libc::WNOHANG)
-                };
-                if result > 0 { done.push(*id); }
+                let result =
+                    unsafe { libc::waitpid(job.pid as i32, std::ptr::null_mut(), libc::WNOHANG) };
+                if result > 0 {
+                    done.push(*id);
+                }
             }
             #[cfg(windows)]
             {
@@ -132,7 +139,9 @@ impl Shell {
                     .output()
                     .map(|o| String::from_utf8_lossy(&o.stdout).contains(&job.pid.to_string()))
                     .unwrap_or(false);
-                if !alive { done.push(*id); }
+                if !alive {
+                    done.push(*id);
+                }
             }
         }
         for id in done {
@@ -144,9 +153,7 @@ impl Shell {
 
     /// Load and execute ~/.myshellrc on startup.
     pub fn load_rc(&mut self) -> Result<()> {
-        let rc_path = dirs::home_dir()
-            .unwrap_or_default()
-            .join(".myshellrc");
+        let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
 
         if rc_path.exists() {
             let content = std::fs::read_to_string(&rc_path)?;
@@ -167,7 +174,9 @@ impl Shell {
                     continue;
                 }
 
-                if trimmed.is_empty() || trimmed.starts_with('#') { continue; }
+                if trimmed.is_empty() || trimmed.starts_with('#') {
+                    continue;
+                }
 
                 if let Some(func_name) = parse_function_start(trimmed) {
                     func_buffer = Some((func_name, Vec::new()));
@@ -235,7 +244,9 @@ pub fn parse_function_start(line: &str) -> Option<String> {
             .next()?
             .trim()
             .to_string();
-        if !name.is_empty() { return Some(name); }
+        if !name.is_empty() {
+            return Some(name);
+        }
     }
 
     if let Some(paren) = line.find("()") {

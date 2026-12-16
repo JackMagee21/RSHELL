@@ -2,10 +2,14 @@
 use super::*;
 
 fn words(input: &str) -> Vec<String> {
-    tokenize(input).unwrap().into_iter().map(|t| match t {
-        Token::Word(w) => w,
-        other => panic!("expected Word, got {:?}", other),
-    }).collect()
+    tokenize(input)
+        .unwrap()
+        .into_iter()
+        .map(|t| match t {
+            Token::Word(w) => w,
+            other => panic!("expected Word, got {:?}", other),
+        })
+        .collect()
 }
 
 #[test]
@@ -52,40 +56,62 @@ fn backslash_newline_inside_a_word_is_a_literal_escape() {
 #[test]
 fn pipe_vs_or() {
     let t = tokenize("a | b || c").unwrap();
-    assert_eq!(t, vec![
-        Token::Word("a".into()), Token::Pipe,
-        Token::Word("b".into()), Token::Or,
-        Token::Word("c".into()),
-    ]);
+    assert_eq!(
+        t,
+        vec![
+            Token::Word("a".into()),
+            Token::Pipe,
+            Token::Word("b".into()),
+            Token::Or,
+            Token::Word("c".into()),
+        ]
+    );
 }
 
 #[test]
 fn ampersand_vs_and() {
     let t = tokenize("a & b && c").unwrap();
-    assert_eq!(t, vec![
-        Token::Word("a".into()), Token::Ampersand,
-        Token::Word("b".into()), Token::And,
-        Token::Word("c".into()),
-    ]);
+    assert_eq!(
+        t,
+        vec![
+            Token::Word("a".into()),
+            Token::Ampersand,
+            Token::Word("b".into()),
+            Token::And,
+            Token::Word("c".into()),
+        ]
+    );
 }
 
 #[test]
 fn redirects() {
     let t = tokenize("a > b >> c < d").unwrap();
-    assert_eq!(t, vec![
-        Token::Word("a".into()), Token::RedirectOut, Token::Word("b".into()),
-        Token::RedirectAppend, Token::Word("c".into()),
-        Token::RedirectIn, Token::Word("d".into()),
-    ]);
+    assert_eq!(
+        t,
+        vec![
+            Token::Word("a".into()),
+            Token::RedirectOut,
+            Token::Word("b".into()),
+            Token::RedirectAppend,
+            Token::Word("c".into()),
+            Token::RedirectIn,
+            Token::Word("d".into()),
+        ]
+    );
 }
 
 #[test]
 fn stderr_redirects() {
     let t = tokenize("a 2> err 2>&1").unwrap();
-    assert_eq!(t, vec![
-        Token::Word("a".into()), Token::RedirectErr, Token::Word("err".into()),
-        Token::RedirectErrOut,
-    ]);
+    assert_eq!(
+        t,
+        vec![
+            Token::Word("a".into()),
+            Token::RedirectErr,
+            Token::Word("err".into()),
+            Token::RedirectErrOut,
+        ]
+    );
 }
 
 #[test]
@@ -96,9 +122,14 @@ fn digit_two_not_followed_by_redirect_is_a_word() {
 #[test]
 fn semicolons_are_separate_tokens() {
     let t = tokenize("a;b").unwrap();
-    assert_eq!(t, vec![
-        Token::Word("a".into()), Token::Semicolon, Token::Word("b".into()),
-    ]);
+    assert_eq!(
+        t,
+        vec![
+            Token::Word("a".into()),
+            Token::Semicolon,
+            Token::Word("b".into()),
+        ]
+    );
 }
 
 #[test]

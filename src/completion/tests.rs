@@ -20,10 +20,18 @@ fn complete_path_lists_matching_entries_in_a_directory() {
     let mut matches = complete_path(&partial);
     matches.sort();
 
-    assert_eq!(matches.len(), 3, "expected 3 entries starting with 'al', got {:?}", matches);
+    assert_eq!(
+        matches.len(),
+        3,
+        "expected 3 entries starting with 'al', got {:?}",
+        matches
+    );
     assert!(matches.iter().any(|m| m.ends_with("alpha.txt")));
     assert!(matches.iter().any(|m| m.ends_with("alpine.txt")));
-    assert!(matches.iter().any(|m| m.ends_with("alsodir/")), "directory matches should have a trailing slash");
+    assert!(
+        matches.iter().any(|m| m.ends_with("alsodir/")),
+        "directory matches should have a trailing slash"
+    );
     assert!(!matches.iter().any(|m| m.ends_with("beta.txt")));
 
     std::fs::remove_dir_all(&dir).ok();

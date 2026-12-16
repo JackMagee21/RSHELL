@@ -8,9 +8,7 @@ use super::Shell;
 impl Shell {
     /// Write all current aliases back to ~/.myshellrc.
     pub fn save_aliases(&self) {
-        let rc_path = dirs::home_dir()
-            .unwrap_or_default()
-            .join(".myshellrc");
+        let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
 
         let existing = std::fs::read_to_string(&rc_path).unwrap_or_default();
 
@@ -39,9 +37,7 @@ impl Shell {
 
     /// Write all current user-defined functions back to ~/.myshellrc.
     pub fn save_functions(&self) {
-        let rc_path = dirs::home_dir()
-            .unwrap_or_default()
-            .join(".myshellrc");
+        let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
 
         let existing = std::fs::read_to_string(&rc_path).unwrap_or_default();
 
@@ -54,7 +50,9 @@ impl Shell {
                 continue;
             }
             if in_func {
-                if line.trim() == "}" { in_func = false; }
+                if line.trim() == "}" {
+                    in_func = false;
+                }
                 continue;
             }
             lines.push(line.to_string());

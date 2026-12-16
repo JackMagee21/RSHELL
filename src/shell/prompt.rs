@@ -60,7 +60,11 @@ fn get_git_branch() -> Option<String> {
         .ok()?;
     if output.status.success() {
         let branch = String::from_utf8(output.stdout).ok()?.trim().to_string();
-        if branch.is_empty() { None } else { Some(branch) }
+        if branch.is_empty() {
+            None
+        } else {
+            Some(branch)
+        }
     } else {
         None
     }

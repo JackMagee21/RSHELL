@@ -67,7 +67,11 @@ pub fn builtin_find(args: &[String]) -> i32 {
         println!("{}", r);
     }
 
-    if results.is_empty() { 1 } else { 0 }
+    if results.is_empty() {
+        1
+    } else {
+        0
+    }
 }
 
 fn walk_find(
@@ -81,7 +85,9 @@ fn walk_find(
 ) {
     // Check depth limits
     if let Some(max) = max_depth {
-        if depth > max { return; }
+        if depth > max {
+            return;
+        }
     }
 
     let entries = match std::fs::read_dir(dir) {
@@ -98,7 +104,8 @@ fn walk_find(
         let type_ok = match file_type {
             Some('f') => !is_dir,
             Some('d') => is_dir,
-            Some('l') => path.symlink_metadata()
+            Some('l') => path
+                .symlink_metadata()
                 .map(|m| m.file_type().is_symlink())
                 .unwrap_or(false),
             _ => true,
@@ -127,9 +134,19 @@ fn walk_find(
         // Recurse into directories
         if is_dir {
             if let Some(max) = max_depth {
-                if depth + 1 > max { continue; }
+                if depth + 1 > max {
+                    continue;
+                }
             }
-            walk_find(&path, name_pat, file_type, max_depth, min_depth, depth + 1, results);
+            walk_find(
+                &path,
+                name_pat,
+                file_type,
+                max_depth,
+                min_depth,
+                depth + 1,
+                results,
+            );
         }
     }
 }

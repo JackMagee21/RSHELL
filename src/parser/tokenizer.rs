@@ -26,14 +26,18 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
 
     while let Some(&c) = chars.peek() {
         match c {
-            ' ' | '\t' | '\n' | '\r' => { chars.next(); }
+            ' ' | '\t' | '\n' | '\r' => {
+                chars.next();
+            }
 
             '\'' => {
                 chars.next();
                 let mut word = String::new();
                 while let Some(&ch) = chars.peek() {
                     chars.next();
-                    if ch == '\'' { break; }
+                    if ch == '\'' {
+                        break;
+                    }
                     word.push(ch);
                 }
                 tokens.push(Token::Word(word));
@@ -44,7 +48,9 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
                 let mut word = String::new();
                 while let Some(&ch) = chars.peek() {
                     chars.next();
-                    if ch == '"' { break; }
+                    if ch == '"' {
+                        break;
+                    }
                     if ch == '\\' {
                         if let Some(&next) = chars.peek() {
                             chars.next();
@@ -77,7 +83,10 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
                 }
             }
 
-            ';' => { chars.next(); tokens.push(Token::Semicolon); }
+            ';' => {
+                chars.next();
+                tokens.push(Token::Semicolon);
+            }
 
             '>' => {
                 chars.next();
@@ -89,15 +98,21 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
                 }
             }
 
-            '<' => { chars.next(); tokens.push(Token::RedirectIn); }
+            '<' => {
+                chars.next();
+                tokens.push(Token::RedirectIn);
+            }
 
             '2' => {
                 let s: String = chars.clone().take(4).collect();
                 if s.starts_with("2>&1") {
-                    for _ in 0..4 { chars.next(); }
+                    for _ in 0..4 {
+                        chars.next();
+                    }
                     tokens.push(Token::RedirectErrOut);
                 } else if s.starts_with("2>") {
-                    chars.next(); chars.next();
+                    chars.next();
+                    chars.next();
                     tokens.push(Token::RedirectErr);
                 } else {
                     let word = read_word(&mut chars);
@@ -147,7 +162,10 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
 pub fn read_word(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
     let mut word = String::new();
     while let Some(&c) = chars.peek() {
-        if matches!(c, ' ' | '\t' | '\n' | '\r' | '|' | '&' | ';' | '>' | '<' | '"' | '\'') {
+        if matches!(
+            c,
+            ' ' | '\t' | '\n' | '\r' | '|' | '&' | ';' | '>' | '<' | '"' | '\''
+        ) {
             break;
         }
         chars.next();
@@ -170,7 +188,11 @@ fn expand_glob(pattern: &str) -> Vec<String> {
                 .filter_map(|p| p.ok())
                 .map(|p| p.display().to_string())
                 .collect();
-            if results.is_empty() { vec![pattern.to_string()] } else { results }
+            if results.is_empty() {
+                vec![pattern.to_string()]
+            } else {
+                results
+            }
         }
         Err(_) => vec![pattern.to_string()],
     }

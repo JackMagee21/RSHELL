@@ -22,14 +22,18 @@ pub fn run_pipeline(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
     }
 
     let stages = collect_stages(shell, cmds);
-    if stages.is_empty() { return Ok(0); }
+    if stages.is_empty() {
+        return Ok(0);
+    }
 
     let mut input_buf: Option<Vec<u8>> = None;
     let mut last_code = 0;
-    let     n         = stages.len();
+    let n = stages.len();
 
     for (i, (args, redirects)) in stages.into_iter().enumerate() {
-        if args.is_empty() { continue; }
+        if args.is_empty() {
+            continue;
+        }
         let is_last = i == n - 1;
 
         if is_builtin_cmd(&args[0]) {
@@ -41,16 +45,15 @@ pub fn run_pipeline(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
             if is_last {
                 last_code = match input_buf {
                     Some(ref buf) => run_builtin_with_input(shell, &args, buf),
-                    None          => builtin::run_builtin(shell, &args).unwrap_or(0),
+                    None => builtin::run_builtin(shell, &args).unwrap_or(0),
                 };
             } else {
                 // Capture this builtin's output in memory for the next stage
                 input_buf = Some(capture_builtin_output(shell, &args, input_buf.as_deref()));
             }
         } else {
-            input_buf = run_external_stage(
-                shell, &args, &redirects, input_buf, is_last, &mut last_code,
-            );
+            input_buf =
+                run_external_stage(shell, &args, &redirects, input_buf, is_last, &mut last_code);
         }
     }
 
@@ -59,13 +62,13 @@ pub fn run_pipeline(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
 
 // ── Stage collection ──────────────────────────────────────────────────────────
 
-fn collect_stages(
-    shell: &mut Shell,
-    cmds: Vec<Command>,
-) -> Vec<(Vec<String>, Vec<Redirect>)> {
+fn collect_stages(shell: &mut Shell, cmds: Vec<Command>) -> Vec<(Vec<String>, Vec<Redirect>)> {
     let mut stages = Vec::new();
     for cmd in cmds {
-        if let Command::Simple { args, redirects, .. } = cmd {
+        if let Command::Simple {
+            args, redirects, ..
+        } = cmd
+        {
             let mut expanded = args;
             for arg in &mut expanded {
                 *arg = expand_arithmetic(shell, arg);
@@ -146,7 +149,7 @@ fn capture_stdout_pipe(shell: &mut Shell, args: &[String]) -> Vec<u8> {
 
             // Read everything from the pipe into a Vec<u8>
             let mut file = std::fs::File::from_raw_fd(read_fd);
-            let mut buf  = Vec::new();
+            let mut buf = Vec::new();
             use std::io::Read;
             file.read_to_end(&mut buf).ok();
             buf
@@ -158,19 +161,17 @@ fn capture_stdout_pipe(shell: &mut Shell, args: &[String]) -> Vec<u8> {
         use std::os::windows::io::FromRawHandle;
         use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
         use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-        use windows_sys::Win32::System::Console::{
-            GetStdHandle, SetStdHandle, STD_OUTPUT_HANDLE,
-        };
+        use windows_sys::Win32::System::Console::{GetStdHandle, SetStdHandle, STD_OUTPUT_HANDLE};
         use windows_sys::Win32::System::Pipes::CreatePipe;
 
         unsafe {
             let mut sa = SECURITY_ATTRIBUTES {
-                nLength:              std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
+                nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
                 lpSecurityDescriptor: std::ptr::null_mut(),
-                bInheritHandle:       1,
+                bInheritHandle: 1,
             };
 
-            let mut read_handle  = INVALID_HANDLE_VALUE;
+            let mut read_handle = INVALID_HANDLE_VALUE;
             let mut write_handle = INVALID_HANDLE_VALUE;
 
             if CreatePipe(&mut read_handle, &mut write_handle, &mut sa, 0) == 0 {
@@ -190,7 +191,7 @@ fn capture_stdout_pipe(shell: &mut Shell, args: &[String]) -> Vec<u8> {
 
             // Read from the pipe into a Vec<u8>
             let mut file = std::fs::File::from_raw_handle(read_handle as _);
-            let mut buf  = Vec::new();
+            let mut buf = Vec::new();
             use std::io::Read;
             file.read_to_end(&mut buf).ok();
             buf
@@ -211,14 +212,17 @@ fn run_external_stage(
     crossterm::terminal::disable_raw_mode().ok();
 
     let mut cmd = match super::build_command(args, redirects) {
-        Ok(c)  => c,
-        Err(e) => { eprintln!("myshell: {e}"); return None; }
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("myshell: {e}");
+            return None;
+        }
     };
     cmd.envs(&shell.env);
 
     let result = match input_buf {
         Some(buf) => run_external_with_input(cmd, buf, is_last, last_code),
-        None      => run_external_no_input(cmd, is_last, last_code),
+        None => run_external_no_input(cmd, is_last, last_code),
     };
 
     crossterm::terminal::enable_raw_mode().ok();
@@ -232,7 +236,9 @@ fn run_external_with_input(
     last_code: &mut i32,
 ) -> Option<Vec<u8>> {
     cmd.stdin(Stdio::piped());
-    if !is_last { cmd.stdout(Stdio::piped()); }
+    if !is_last {
+        cmd.stdout(Stdio::piped());
+    }
 
     match cmd.spawn() {
         Ok(mut child) => {
@@ -247,7 +253,10 @@ fn run_external_with_input(
                 None
             }
         }
-        Err(e) => { report_spawn_error(&e); None }
+        Err(e) => {
+            report_spawn_error(&e);
+            None
+        }
     }
 }
 
@@ -256,7 +265,9 @@ fn run_external_no_input(
     is_last: bool,
     last_code: &mut i32,
 ) -> Option<Vec<u8>> {
-    if !is_last { cmd.stdout(Stdio::piped()); }
+    if !is_last {
+        cmd.stdout(Stdio::piped());
+    }
 
     match cmd.spawn() {
         Ok(mut child) => {
@@ -267,7 +278,10 @@ fn run_external_no_input(
                 None
             }
         }
-        Err(e) => { report_spawn_error(&e); None }
+        Err(e) => {
+            report_spawn_error(&e);
+            None
+        }
     }
 }
 
@@ -275,15 +289,53 @@ fn run_external_no_input(
 
 /// Returns true if the command name is a shell builtin.
 pub fn is_builtin_cmd(name: &str) -> bool {
-    matches!(name,
-        "cd"  | "pwd"   | "echo"  | "export" | "unset"  | "alias"  |
-        "unalias" | "history" | "source" | "clear" | "cls"   | "sleep"  |
-        "functions" | "help" | "which" | "pushd" | "popd"  | "dirs"   |
-        "ls"  | "mkdir" | "rm"   | "cp"    | "mv"    | "cat"    |
-        "touch" | "chmod" | "ln" | "grep"  | "find"  | "head"   |
-        "tail"  | "wc"   | "env" | "sort"  | "uniq"  | "xargs"  |
-        "jobs"  | "fg"   | "bg"  | "kill"  | "test"  | "["      |
-        "true"  | "false"| "exit"| "quit"
+    matches!(
+        name,
+        "cd" | "pwd"
+            | "echo"
+            | "export"
+            | "unset"
+            | "alias"
+            | "unalias"
+            | "history"
+            | "source"
+            | "clear"
+            | "cls"
+            | "sleep"
+            | "functions"
+            | "help"
+            | "which"
+            | "pushd"
+            | "popd"
+            | "dirs"
+            | "ls"
+            | "mkdir"
+            | "rm"
+            | "cp"
+            | "mv"
+            | "cat"
+            | "touch"
+            | "chmod"
+            | "ln"
+            | "grep"
+            | "find"
+            | "head"
+            | "tail"
+            | "wc"
+            | "env"
+            | "sort"
+            | "uniq"
+            | "xargs"
+            | "jobs"
+            | "fg"
+            | "bg"
+            | "kill"
+            | "test"
+            | "["
+            | "true"
+            | "false"
+            | "exit"
+            | "quit"
     )
 }
 
