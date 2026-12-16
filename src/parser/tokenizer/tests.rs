@@ -18,18 +18,37 @@ fn plain_words_split_on_whitespace() {
 }
 
 #[test]
-fn single_quotes_are_literal() {
-    assert_eq!(words("echo 'a b  c'"), vec!["echo", "a b  c"]);
+fn quoted_text_stays_in_one_raw_word() {
+    assert_eq!(words("echo 'a b  c'"), vec!["echo", "'a b  c'"]);
+    assert_eq!(words("echo a'b c'd"), vec!["echo", "a'b c'd"]);
+    assert_eq!(words("echo 'a|b;c'"), vec!["echo", "'a|b;c'"]);
 }
 
 #[test]
-fn double_quotes_handle_escapes() {
-    assert_eq!(words(r#"echo "a \"b\" c""#), vec!["echo", "a \"b\" c"]);
+fn double_quotes_with_escaped_quotes_stay_one_word() {
+    assert_eq!(words(r#"echo "a \"b\" c""#), vec!["echo", r#""a \"b\" c""#]);
 }
 
 #[test]
-fn backslash_escapes_single_char_in_unquoted_word() {
-    assert_eq!(words(r"echo foo\ bar"), vec!["echo", "foo bar"]);
+fn substitutions_are_not_split_on_operators() {
+    assert_eq!(
+        words("echo $(ls | sort; echo x) $((1 + 2))"),
+        vec!["echo", "$(ls | sort; echo x)", "$((1 + 2))"]
+    );
+    assert_eq!(
+        words("echo \"$(echo \")\")\""),
+        vec!["echo", "\"$(echo \")\")\""]
+    );
+    assert_eq!(
+        words("echo `a | b` ${X}y"),
+        vec!["echo", "`a | b`", "${X}y"]
+    );
+}
+
+#[test]
+fn escaped_space_keeps_one_word() {
+    // Words keep their raw text; the expansion step removes the backslash.
+    assert_eq!(words(r"echo foo\ bar"), vec!["echo", r"foo\ bar"]);
 }
 
 #[test]
@@ -46,11 +65,9 @@ fn line_continuation_between_words_is_dropped() {
 }
 
 #[test]
-fn backslash_newline_inside_a_word_is_a_literal_escape() {
-    // A '\' that appears *inside* a word is handled by read_word()'s own
-    // escape logic, which just copies the next char verbatim — including a
-    // newline. Line continuation only applies at word boundaries.
-    assert_eq!(words("echo a\\\nb"), vec!["echo", "a\nb"]);
+fn backslash_newline_inside_a_word_is_kept_raw() {
+    // The word is `a`, backslash, newline, `b`; expansion removes the pair.
+    assert_eq!(words("echo a\\\nb"), vec!["echo", "a\\\nb"]);
 }
 
 #[test]
@@ -133,10 +150,29 @@ fn semicolons_are_separate_tokens() {
 }
 
 #[test]
-fn tilde_expands_to_home_dir() {
-    let t = tokenize("~").unwrap();
-    let home = dirs::home_dir().unwrap().display().to_string();
-    assert_eq!(t, vec![Token::Word(home)]);
+fn tilde_is_left_for_expansion() {
+    assert_eq!(tokenize("~").unwrap(), vec![Token::Word("~".into())]);
+}
+
+#[test]
+fn comment_only_ends_its_own_line() {
+    assert_eq!(
+        words(
+            "echo a # note
+echo b"
+        ),
+        vec!["echo", "a", "echo", "b"]
+    );
+}
+
+// ── Failure cases
+
+#[test]
+fn unterminated_quotes_and_substitutions_are_errors() {
+    assert!(tokenize("echo 'abc").is_err());
+    assert!(tokenize("echo \"abc").is_err());
+    assert!(tokenize("echo $(ls").is_err());
+    assert!(tokenize("echo ${X").is_err());
 }
 
 // ── Failure / edge cases ──────────────────────────────────────────────────────

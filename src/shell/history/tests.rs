@@ -16,6 +16,8 @@ fn mk_shell(history: Vec<&str>) -> Shell {
         dir_stack: Vec::new(),
         exit_on_error: false,
         persist: false,
+        subshell: false,
+        exit_requested: None,
     }
 }
 

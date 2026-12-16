@@ -20,6 +20,7 @@ use std::path::PathBuf;
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+#[derive(Clone)]
 pub struct Job {
     pub id: usize,
     pub pid: u32,
@@ -50,6 +51,8 @@ pub struct ShellFunction {
 
 // ── Shell struct ──────────────────────────────────────────────────────────────
 
+/// Cloned to run `$(…)` as a subshell.
+#[derive(Clone)]
 pub struct Shell {
     pub env: HashMap<String, String>,
     pub cwd: PathBuf,
@@ -65,6 +68,10 @@ pub struct Shell {
     /// Only interactive sessions turn this on, so scripts, `-c` and
     /// loading the rc file itself never rewrite it.
     pub persist: bool,
+    /// Running `$(…)`: `exit` ends the subshell, not the process.
+    pub subshell: bool,
+    /// Set by `exit` in a subshell; execution stops until it unwinds.
+    pub exit_requested: Option<i32>,
 }
 
 impl Shell {
@@ -89,6 +96,8 @@ impl Shell {
             dir_stack: Vec::new(),
             exit_on_error: false,
             persist: false,
+            subshell: false,
+            exit_requested: None,
         };
 
         // Set $0 to the shell executable name
@@ -182,10 +191,7 @@ impl Shell {
             return self.parse_inline_function(input, func_name);
         }
 
-        let input = crate::executor::expand_arithmetic(self, input);
-        let input = input.trim().to_string();
-
-        let ast = crate::parser::parse(&input)?;
+        let ast = crate::parser::parse(input)?;
         crate::executor::execute(self, ast)
     }
 

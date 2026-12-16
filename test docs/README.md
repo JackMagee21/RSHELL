@@ -40,7 +40,5 @@ Unit tests use Rust's built-in test framework. Most modules keep their tests in 
 
 These are behaviours that are not tested yet, or that look wrong but are not asserted:
 
-- **Unterminated quotes are accepted.** `echo 'abc` tokenizes as `echo` and `abc` with no error. It is unclear whether this should fail, so no test asserts either way.
-- **Trailing garbage in arithmetic is accepted.** `eval_arithmetic("1 2")` returns `1` and ignores the `2`. Not asserted.
-- **Possible overflow panic.** `9223372036854775807 * 2` likely overflows `i64` in arithmetic, which panics in debug builds. Found by reading the code, not by running it. No test yet.
+- **Output-producing behaviour** (command substitution, anything printed) is tested end to end in `tests/cli.rs`, which runs the real binary with `-c`. libtest captures `println!` inside unit tests, so those can't see it.
 - **Untested modules.** `src/executor/builtin/pkg/`, `src/executor/mod.rs`, and `src/shell/` have many error branches with no failure-case tests.

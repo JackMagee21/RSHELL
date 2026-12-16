@@ -1,16 +1,9 @@
 // src/executor/builtin/test.rs
-use crate::executor::expand_arithmetic;
-use crate::shell::Shell;
 
-pub fn builtin_test(shell: &Shell, args: &[String]) -> i32 {
-    use crate::executor::expand_vars;
-    let expanded: Vec<String> = args
-        .iter()
-        .map(|a| {
-            let a = expand_arithmetic(shell, a);
-            expand_vars(shell, &a)
-        })
-        .collect();
+pub fn builtin_test(args: &[String]) -> i32 {
+    // Arguments arrive already expanded; expanding again would re-read `$`
+    // in values like '$5'.
+    let expanded = args;
     let args: Vec<&str> = expanded
         .iter()
         .skip(1)

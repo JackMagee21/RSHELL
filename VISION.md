@@ -25,7 +25,12 @@ Decided 2026-12-15 in an interview with the project owner. This is the reference
 
 ### Core shell / POSIX
 - ~~No script mode.~~ Done: `rSHELL script.sh args…`, `-c`, `-s`/piped stdin, `-i`, `--help`/`--version`, and `#!` support. Left for the POSIX milestone: positional parameters stop at `$9` (`$#`/`$@` only count those), and `shift` doesn't exist yet.
-- **`$(…)` runs through the system `sh` / `cmd`**, so it behaves differently on each OS and can't see RShell builtins, aliases or functions. It must run inside RShell.
+- ~~`$(…)` runs through the system `sh` / `cmd`.~~ Done. `$(…)` and backticks run inside RShell as a subshell, and the tokenizer and expansion now follow POSIX word rules (quoting, `x=value` assignment, field splitting). Still open:
+  - `${x:-default}` and the other parameter operators;
+  - assignment prefixes inside pipelines (`X=1 cmd | …`);
+  - every variable is exported (there are no unexported shell variables).
+- **Commands after a block's end on the same line are dropped.** In `for …; done; echo end`, the `echo end` never runs, and `if`/`for`/`while` are only recognised at the start of a line.
+- **Builtins ignore redirects.** `pwd > out.txt` prints to the screen and creates no file. Only `echo` has special redirect handling. `capture_stdout` makes the fix straightforward.
 - Missing POSIX syntax: `case`, `until`, here-documents, `elif`, `break`/`continue`, `return`, `local` (not POSIX, but needed by real scripts), `$?`, `${var:-default}` and other parameter expansions, field splitting with `IFS`, backtick substitution, subshells `( … )`, `{ …; }` groups, `trap`, `set -eux`, `shift`, `read`, `printf`, `exec`, `eval`, `:`.
 - Parser gaps: unterminated quotes are accepted, `if`/`for`/`while` are only recognised at the start of input, function bodies are stored as raw lines and split on `;` without respecting quotes, and arithmetic is expanded before quotes are resolved.
 - Arithmetic: overflow can panic, trailing garbage is accepted, and POSIX operators (comparison, logical, bitwise, assignment) are missing.

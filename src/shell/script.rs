@@ -43,10 +43,12 @@ fn strip_quotes(s: &str) -> (String, bool) {
     let mut out = String::with_capacity(s.len());
     let mut in_single = false;
     let mut in_double = false;
-    let mut chars = s.chars();
+    let mut subst_depth = 0usize; // open `$(` (and parentheses inside them)
+    let mut in_backtick = false;
+    let mut chars = s.chars().peekable();
     let mut word_start = true;
     while let Some(c) = chars.next() {
-        let quoted = in_single || in_double;
+        let quoted = in_single || in_double || subst_depth > 0 || in_backtick;
         // An unquoted `#` starting a word comments out the rest of the line,
         // so quotes and keywords in comments don't count (`$#` is not one).
         if c == '#' && !quoted && word_start {
@@ -73,10 +75,28 @@ fn strip_quotes(s: &str) -> (String, bool) {
                 in_double = !in_double;
                 out.push(' ');
             }
+            '$' if !in_single && chars.peek() == Some(&'(') => {
+                chars.next();
+                subst_depth += 1;
+                out.push_str("  ");
+            }
+            '(' if subst_depth > 0 && !in_single && !in_double => {
+                subst_depth += 1;
+                out.push(' ');
+            }
+            ')' if subst_depth > 0 && !in_single && !in_double => {
+                subst_depth -= 1;
+                out.push(' ');
+            }
+            '`' if !in_single => {
+                in_backtick = !in_backtick;
+                out.push(' ');
+            }
             _ => out.push(if quoted { ' ' } else { c }),
         }
     }
-    (out, in_single || in_double)
+    let open = in_single || in_double || subst_depth > 0 || in_backtick;
+    (out, open)
 }
 
 /// Count how many times a word-boundary keyword appears in a string.
@@ -213,7 +233,7 @@ impl Shell {
                 eprintln!("rshell: {name}: line {}: {e}", chunk.line);
                 self.last_exit_code = 1;
             }
-            if self.exit_on_error && self.last_exit_code != 0 {
+            if self.exit_requested.is_some() || (self.exit_on_error && self.last_exit_code != 0) {
                 break;
             }
         }
