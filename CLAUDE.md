@@ -19,7 +19,7 @@ make linux             # release build for x86_64-unknown-linux-gnu
 make exe               # Windows .exe via cargo-xwin (needs clang, llvm, nasm, msvc target; see Building.md)
 ```
 
-There is no CI. Tests only run when someone runs them.
+CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR. It runs `cargo fmt --check`, then `cargo clippy --all-targets --locked -- -D warnings` and `cargo test --locked` on Linux x64/ARM64, Windows x64/ARM64 and macOS Apple Silicon. Run the same three locally before committing; any formatting difference or clippy warning fails CI.
 
 ## Architecture
 

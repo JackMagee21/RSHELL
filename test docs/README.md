@@ -13,7 +13,7 @@ cargo test parser::  # only tests whose path starts with parser::
 cargo test rm_       # only tests whose name contains rm_
 ```
 
-There is no CI. Tests only run when you run them.
+CI (`.github/workflows/ci.yml`) runs the tests, clippy and a formatting check on Linux, Windows and macOS (x64 and ARM) for every push to `main` and every pull request.
 
 ## Where the tests live
 
