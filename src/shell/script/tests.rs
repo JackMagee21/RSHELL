@@ -79,6 +79,12 @@ fn multi_line_substitutions_stay_together() {
     assert_eq!(texts("x=`echo a\necho b`"), vec!["x=`echo a\necho b`"]);
     assert!(!is_incomplete("echo $((1 + (2 * 3)))"));
     assert!(!is_incomplete("echo \"$(echo \")\")\""));
+    assert!(!is_incomplete("x=\"$(true)\""));
+    assert!(!is_incomplete("echo \"[$(echo \"in ner\")]\""));
+    assert!(!is_incomplete("echo `echo \"a\"`"));
+    assert!(!is_incomplete("echo $(echo ')')"));
+    assert!(is_incomplete("x=\"$(echo a"));
+    assert!(is_incomplete("echo $(echo \"a)\""));
 }
 
 // ── Failure cases
@@ -128,4 +134,94 @@ fn trailing_comments_are_ignored() {
 fn quoted_lines_keep_trailing_spaces() {
     assert_eq!(texts("echo 'a   \nb'"), vec!["echo 'a   \nb'"]);
     assert_eq!(texts("echo a\r\necho b\r\n"), vec!["echo a", "echo b"]);
+}
+
+#[test]
+fn odd_input_never_panics_the_line_splitter() {
+    use crate::test_inputs::{assert_no_panic, inputs, SHELL_TOKENS};
+    assert_no_panic(&inputs(SHELL_TOKENS, 3, 20_000), |s| {
+        let _ = is_incomplete(s);
+        let _ = split_commands(s);
+    });
+}
+
+// What users type at the prompt: run now, or wait for more lines (`...`)?
+const COMPLETE: &[&str] = &[
+    "",
+    "   ",
+    "echo hi",
+    "echo 'a'",
+    "echo \"a\"",
+    "echo a\\\\",
+    "echo $(echo a)",
+    "echo `a`",
+    "echo $((1+2))",
+    "echo ${x}",
+    "echo a; echo b",
+    "echo a | cat",
+    "echo a && echo b",
+    "echo '#'",
+    "echo \"it's\"",
+    "echo 'say \"hi\"'",
+    "echo a # it's",
+    "echo $(echo ')')",
+    "x=\"$(echo \"a b\")\"",
+    "if true; then echo; fi",
+    "if true; then if true; then echo; fi; fi",
+    "for x in a; do echo; done",
+    "while false; do echo; done",
+    "f() { echo; }",
+    "{ echo a; }",
+    "echo 🦀",
+];
+
+const INCOMPLETE: &[&str] = &[
+    "echo 'a",
+    "echo \"a",
+    "echo `a",
+    "echo a |",
+    "echo a &&",
+    "echo a ||",
+    "echo a \\",
+    "echo $(",
+    "echo $(echo a",
+    "echo \"$(echo a\"",
+    "x=$((1 +",
+    "if true; then",
+    "if true; then echo",
+    "if true; then if true; then echo; fi",
+    "for x in a; do",
+    "while true; do echo",
+    "f() {",
+    "{ echo a",
+];
+
+#[test]
+fn prompt_input_that_is_complete() {
+    let wrong: Vec<_> = COMPLETE.iter().filter(|s| is_incomplete(s)).collect();
+    assert!(wrong.is_empty(), "treated as incomplete: {wrong:?}");
+}
+
+#[test]
+fn prompt_input_that_continues() {
+    let wrong: Vec<_> = INCOMPLETE.iter().filter(|s| !is_incomplete(s)).collect();
+    assert!(wrong.is_empty(), "treated as complete: {wrong:?}");
+}
+
+// ── Known bugs: run with `cargo test -- --ignored`
+
+#[test]
+#[ignore = "known bug: keywords count anywhere on the line"]
+fn keywords_as_plain_words_are_complete() {
+    for s in ["echo done", "echo then", "echo do it", "echo fi {"] {
+        assert!(!is_incomplete(s), "{s:?}");
+    }
+}
+
+#[test]
+#[ignore = "known bug: `if`/`for`/`while` without `then`/`do` yet"]
+fn block_heads_wait_for_their_keyword() {
+    for s in ["if true", "for x in a b", "while true"] {
+        assert!(is_incomplete(s), "{s:?}");
+    }
 }

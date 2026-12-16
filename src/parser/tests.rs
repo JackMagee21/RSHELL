@@ -226,3 +226,12 @@ fn brace_block_with_multibyte_chars_keeps_else() {
         other => panic!("expected If with else, got {:?}", other),
     }
 }
+
+#[test]
+fn odd_input_never_panics_the_tokenizer_or_parser() {
+    use crate::test_inputs::{assert_no_panic, inputs, SHELL_TOKENS};
+    assert_no_panic(&inputs(SHELL_TOKENS, 3, 20_000), |s| {
+        let _ = tokenizer::tokenize(s);
+        let _ = parse(s);
+    });
+}

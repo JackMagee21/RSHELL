@@ -5,6 +5,8 @@ mod glob;
 mod parser;
 mod readline;
 mod shell;
+#[cfg(test)]
+mod test_inputs;
 
 use readline::{ReadlineError, ShellReadline};
 use shell::{JobStatus, Shell};

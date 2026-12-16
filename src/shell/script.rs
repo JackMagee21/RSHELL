@@ -41,62 +41,64 @@ pub fn is_incomplete(input: &str) -> bool {
 /// braces inside them are ignored. Also returns whether a quote is still open.
 fn strip_quotes(s: &str) -> (String, bool) {
     let mut out = String::with_capacity(s.len());
-    let mut in_single = false;
-    let mut in_double = false;
-    let mut subst_depth = 0usize; // open `$(` (and parentheses inside them)
-    let mut in_backtick = false;
+    // Open contexts, innermost last: ' " ` or ( for `$(` and parentheses
+    // inside it. Quotes inside `$(…)` belong to the inner command.
+    let mut open: Vec<char> = Vec::new();
     let mut chars = s.chars().peekable();
     let mut word_start = true;
     while let Some(c) = chars.next() {
-        let quoted = in_single || in_double || subst_depth > 0 || in_backtick;
+        let top = open.last().copied();
         // An unquoted `#` starting a word comments out the rest of the line,
         // so quotes and keywords in comments don't count (`$#` is not one).
-        if c == '#' && !quoted && word_start {
+        if c == '#' && word_start && matches!(top, None | Some('(')) {
             for c in chars.by_ref() {
                 if c == '\n' {
                     out.push('\n');
                     break;
                 }
             }
-            word_start = true;
             continue;
         }
-        word_start = !quoted && (c.is_whitespace() || c == ';');
-        match c {
-            '\\' if !in_single => {
-                chars.next();
-                out.push(' ');
+        word_start = c.is_whitespace() || c == ';';
+        if top == Some('\'') {
+            if c == '\'' {
+                open.pop();
             }
-            '\'' if !in_double => {
-                in_single = !in_single;
-                out.push(' ');
-            }
-            '"' if !in_single => {
-                in_double = !in_double;
-                out.push(' ');
-            }
-            '$' if !in_single && chars.peek() == Some(&'(') => {
-                chars.next();
-                subst_depth += 1;
-                out.push_str("  ");
-            }
-            '(' if subst_depth > 0 && !in_single && !in_double => {
-                subst_depth += 1;
-                out.push(' ');
-            }
-            ')' if subst_depth > 0 && !in_single && !in_double => {
-                subst_depth -= 1;
-                out.push(' ');
-            }
-            '`' if !in_single => {
-                in_backtick = !in_backtick;
-                out.push(' ');
-            }
-            _ => out.push(if quoted { ' ' } else { c }),
+            out.push(' ');
+            continue;
         }
+        match c {
+            '\\' => {
+                chars.next();
+            }
+            '\'' if top != Some('"') => open.push('\''),
+            '"' if top == Some('"') => {
+                open.pop();
+            }
+            '"' => open.push('"'),
+            '`' if top == Some('`') => {
+                open.pop();
+            }
+            '`' => open.push('`'),
+            '$' if chars.peek() == Some(&'(') => {
+                chars.next();
+                open.push('(');
+                out.push(' ');
+            }
+            '(' if top == Some('(') => open.push('('),
+            ')' if top == Some('(') => {
+                open.pop();
+            }
+            _ if open.is_empty() => {
+                out.push(c);
+                continue;
+            }
+            _ => {}
+        }
+        out.push(' ');
     }
-    let open = in_single || in_double || subst_depth > 0 || in_backtick;
-    (out, open)
+    let unclosed = !open.is_empty();
+    (out, unclosed)
 }
 
 /// Count how many times a word-boundary keyword appears in a string.
