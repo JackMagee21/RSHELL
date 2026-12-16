@@ -1,4 +1,4 @@
-// Tests for src/executor/mod.rs
+// Tests for redirect.rs
 use super::*;
 
 fn tmp_path(name: &str) -> std::path::PathBuf {

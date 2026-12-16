@@ -143,9 +143,3 @@ fn run_block(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
     }
     Ok(last_code)
 }
-
-// ── Simple command execution ──────────────────────────────────────────────────
-
-// ── External command execution ────────────────────────────────────────────────
-
-// ── Command building ──────────────────────────────────────────────────────────

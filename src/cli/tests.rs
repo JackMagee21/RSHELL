@@ -1,4 +1,4 @@
-// Tests for command-line parsing in main.rs.
+// Tests for cli.rs: command-line parsing.
 use super::*;
 
 fn parse(args: &[&str]) -> Result<Invocation, String> {

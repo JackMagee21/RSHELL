@@ -24,7 +24,7 @@ main.rs        parse the command line (cli.rs), set up the terminal (platform.rs
                       1. NAME=value assignments
                       2. expand.rs   ~  $var  $(…)  $((…))  field splitting  globs  quote removal
                       3. alias → function.rs → builtin (builtin/table.rs) → external.rs
-                      redirect.rs applies > >> < 2> targets
+                      redirect.rs expands > >> < 2> targets (external.rs opens the files)
 ```
 
 The exit status of every command is stored in `shell.last_exit_code` (`$?`).
@@ -65,10 +65,10 @@ src/
     ├── pipeline.rs      a | b | c
     ├── capture.rs       capturing stdout into a buffer
     └── builtin/
-        ├── table.rs     THE list of builtins (names, help text, function)
+        ├── table.rs     THE list of builtins (names, help text, function); `true` and `false` live inline here
         ├── mod.rs       dispatch
         ├── nav.rs       cd pwd pushd popd dirs
-        ├── vars.rs      export unset env
+        ├── vars.rs      export (also `set -e`/`set +e`) unset env
         ├── alias.rs     alias unalias functions
         ├── session.rs   history exit source clear sleep
         ├── help.rs      help which

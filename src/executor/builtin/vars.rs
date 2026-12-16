@@ -1,4 +1,4 @@
-//! Environment variables: export, unset, and env.
+//! Environment variables: export (also `set -e`/`set +e`), unset, and env.
 
 use crate::shell::Shell;
 
