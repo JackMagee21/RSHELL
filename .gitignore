@@ -2,3 +2,6 @@
 fontlol.txt
 Makefile
 docs/
+.claude/*
+!.claude/agents/
+!.claude/settings.json

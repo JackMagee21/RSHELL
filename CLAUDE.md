@@ -62,8 +62,24 @@ Unit tests sit next to the code: `foo.rs` declares `#[cfg(test)] mod tests;`, an
 
 `test docs/README.md` lists known untested or questionable behaviour (unterminated quotes accepted, trailing garbage in arithmetic, possible `i64` overflow panic, untested `pkg/`, `executor/mod.rs`, `shell/`). `test docs/failure-cases.md` documents the failure-case tests.
 
+## Direction
+
+`VISION.md` holds the agreed goals for 1.0 and the roadmap. In short: "the same shell everywhere" (Windows, macOS and Linux, on x64 and ARM), POSIX sh compliance, builtins always win over system commands, a curated package registry with checksums, and CI on all platforms. Check new work against it.
+
+## Project agents
+
+Subagents in `.claude/agents/`, each covering one area:
+
+- `rshell-builtin-dev`: adds or changes builtins (keeps the five name lists in step)
+- `rshell-parser-dev`: syntax, parsing, expansion, multiline detection
+- `rshell-platform-reviewer`: read-only review for Windows/Linux/macOS parity
+- `rshell-test-writer`: tests that follow the conventions above
+- `rshell-pkg-maintainer`: `registry/registry.json` and `pkg/`
+- `rshell-docs-keeper`: keeps README, `help` text, Building.md, test docs and this file in step with the code
+- `rshell-release-engineer`: CI, release builds for all targets, install scripts, versioning, packaging
+
 ## Repo quirks
 
-- `.claude/worktrees/refactor-api/` is a committed, older copy of the source tree. Exclude it when grepping or editing, or you will hit duplicate matches.
+- `.claude/worktrees/refactor-api/` may exist locally as an older copy of the source tree (git ignores it). Exclude it when grepping or editing, or you will hit duplicate matches. Within `.claude/`, only `agents/` and `settings.json` are tracked.
 - `Makefile` is listed in `.gitignore` but is tracked, so changes to it are still committed.
 - Error messages use mixed prefixes (`rshell:` and the older `myshell:`).
