@@ -35,8 +35,8 @@ Input flow: `main.rs` REPL → `Shell::eval` (`src/shell/mod.rs`) → `parser::p
 
 ### Builtins and pipelines
 
-- Dispatch table: `run_builtin` in `src/executor/builtin/mod.rs` returns `Option<i32>` (`None` = not a builtin). Builtins return exit codes and print their own errors.
-- **Builtin names are duplicated in several hand-maintained lists**, which drift: `run_builtin` (builtin/mod.rs), `is_builtin_cmd` (executor/pipeline.rs), `which` (builtin/core.rs), command-not-found suggestions (builtin/util.rs), and tab completion (completion/mod.rs). When adding a builtin, update all of them; a builtin missing from `is_builtin_cmd` is treated as an external command inside pipelines.
+- **`BUILTINS` in `src/executor/builtin/table.rs` is the only list of builtins.** Each entry has its names (aliases included), its help category, a usage line, a one-line summary, and a `run: fn(&mut Shell, &[String]) -> i32`. Dispatch (`run_builtin`), pipelines (`is_builtin`), `which`, "did you mean?" suggestions, tab completion and the `help` pages are all generated from it, so adding a builtin is one entry there. The `help scripting` page is the only hand-written one, in `core.rs`.
+- Builtins return exit codes and print their own errors.
 - **How builtins get piped input**: `pipeline.rs` writes the previous stage's output to a temp file (`rshell_pipe_<pid>.tmp` in the temp dir) and **appends that path as the last argument**. So a builtin works in a pipeline only if it accepts a trailing file path argument. Builtin stdout is captured by swapping fd 1 with `dup2` on Unix, or `SetStdHandle` on Windows.
 
 ### Cross-platform
@@ -70,7 +70,7 @@ Unit tests sit next to the code: `foo.rs` declares `#[cfg(test)] mod tests;`, an
 
 Subagents in `.claude/agents/`, each covering one area:
 
-- `rshell-builtin-dev`: adds or changes builtins (keeps the five name lists in step)
+- `rshell-builtin-dev`: adds or changes builtins (one entry in `table.rs`, plus help text and tests)
 - `rshell-parser-dev`: syntax, parsing, expansion, multiline detection
 - `rshell-platform-reviewer`: read-only review for Windows/Linux/macOS parity
 - `rshell-test-writer`: tests that follow the conventions above

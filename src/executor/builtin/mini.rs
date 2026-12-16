@@ -1,6 +1,4 @@
 // src/executor/builtin/mini.rs
-use std::fs;
-use std::io::{self, Write};
 use crossterm::{
     cursor,
     event::{self, Event, KeyCode, KeyModifiers},
@@ -8,6 +6,8 @@ use crossterm::{
     style::Print,
     terminal::{self, ClearType},
 };
+use std::fs;
+use std::io::{self, Write};
 
 // ── Undo ──────────────────────────────────────────────────────────────────────
 
@@ -16,10 +16,12 @@ struct UndoStack {
 }
 
 impl UndoStack {
-    fn new() -> Self { Self { stack: Vec::new() } }
+    fn new() -> Self {
+        Self { stack: Vec::new() }
+    }
 
-    fn push(&mut self, lines: &Vec<String>, row: usize, col: usize) {
-        self.stack.push((lines.clone(), row, col));
+    fn push(&mut self, lines: &[String], row: usize, col: usize) {
+        self.stack.push((lines.to_vec(), row, col));
         // Cap undo history at 100 states
         if self.stack.len() > 100 {
             self.stack.remove(0);
@@ -45,43 +47,73 @@ fn highlight_line(line: &str, ext: &str) -> String {
 
 fn highlight_rust(line: &str) -> String {
     const KEYWORDS: &[&str] = &[
-        "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl",
-        "trait", "if", "else", "for", "while", "loop", "match", "return",
-        "self", "Self", "super", "crate", "true", "false", "const", "static",
-        "type", "where", "async", "await", "move", "ref", "in", "break",
-        "continue", "as", "dyn", "extern", "unsafe", "Box", "Option",
-        "Result", "Some", "None", "Ok", "Err", "Vec", "String",
+        "fn", "let", "mut", "pub", "use", "mod", "struct", "enum", "impl", "trait", "if", "else",
+        "for", "while", "loop", "match", "return", "self", "Self", "super", "crate", "true",
+        "false", "const", "static", "type", "where", "async", "await", "move", "ref", "in",
+        "break", "continue", "as", "dyn", "extern", "unsafe", "Box", "Option", "Result", "Some",
+        "None", "Ok", "Err", "Vec", "String",
     ];
-    colorize(line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "//")
+    colorize(
+        line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "//",
+    )
 }
 
 fn highlight_python(line: &str) -> String {
     const KEYWORDS: &[&str] = &[
-        "def", "class", "if", "elif", "else", "for", "while", "return",
-        "import", "from", "as", "with", "try", "except", "finally", "raise",
-        "pass", "break", "continue", "lambda", "yield", "global", "nonlocal",
-        "True", "False", "None", "and", "or", "not", "in", "is",
+        "def", "class", "if", "elif", "else", "for", "while", "return", "import", "from", "as",
+        "with", "try", "except", "finally", "raise", "pass", "break", "continue", "lambda",
+        "yield", "global", "nonlocal", "True", "False", "None", "and", "or", "not", "in", "is",
     ];
-    colorize(line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "#")
+    colorize(
+        line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "#",
+    )
 }
 
 fn highlight_js(line: &str) -> String {
     const KEYWORDS: &[&str] = &[
-        "function", "const", "let", "var", "if", "else", "for", "while",
-        "return", "class", "new", "this", "import", "export", "default",
-        "async", "await", "try", "catch", "finally", "throw", "true",
-        "false", "null", "undefined", "typeof", "instanceof", "in", "of",
+        "function",
+        "const",
+        "let",
+        "var",
+        "if",
+        "else",
+        "for",
+        "while",
+        "return",
+        "class",
+        "new",
+        "this",
+        "import",
+        "export",
+        "default",
+        "async",
+        "await",
+        "try",
+        "catch",
+        "finally",
+        "throw",
+        "true",
+        "false",
+        "null",
+        "undefined",
+        "typeof",
+        "instanceof",
+        "in",
+        "of",
     ];
-    colorize(line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "//")
+    colorize(
+        line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "//",
+    )
 }
 
 fn highlight_shell(line: &str) -> String {
     const KEYWORDS: &[&str] = &[
-        "if", "then", "else", "elif", "fi", "for", "in", "do", "done",
-        "while", "case", "esac", "function", "return", "local", "export",
-        "echo", "source", "alias", "cd", "exit",
+        "if", "then", "else", "elif", "fi", "for", "in", "do", "done", "while", "case", "esac",
+        "function", "return", "local", "export", "echo", "source", "alias", "cd", "exit",
     ];
-    colorize(line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "#")
+    colorize(
+        line, KEYWORDS, "\x1b[34m", "\x1b[32m", "\x1b[33m", "\x1b[90m", "#",
+    )
 }
 
 /// Apply colour to keywords, strings, numbers, and comments in a line.
@@ -115,7 +147,9 @@ fn colorize(
     let mut word = String::new();
 
     let flush_word = |word: &mut String, out: &mut String| {
-        if word.is_empty() { return; }
+        if word.is_empty() {
+            return;
+        }
         // Check if it's a keyword
         if keywords.contains(&word.as_str()) {
             out.push_str(&format!("{}{}\x1b[0m", keyword_col, word));
@@ -123,8 +157,7 @@ fn colorize(
         // Check if it's a number
         else if word.chars().all(|c| c.is_ascii_digit() || c == '.') && !word.is_empty() {
             out.push_str(&format!("{}{}\x1b[0m", number_col, word));
-        }
-        else {
+        } else {
             out.push_str(word);
         }
         word.clear();
@@ -138,7 +171,9 @@ fn colorize(
             out.push(c);
             if c == '\\' {
                 // Escaped char — consume next
-                if let Some(nc) = chars.next() { out.push(nc); }
+                if let Some(nc) = chars.next() {
+                    out.push(nc);
+                }
             } else if c == string_char {
                 out.push_str("\x1b[0m");
                 in_string = false;
@@ -181,8 +216,13 @@ fn find_comment_pos(line: &str, prefix: &str) -> Option<usize> {
     let mut i = 0;
     while i < chars.len() {
         if in_string {
-            if chars[i] == '\\' { i += 2; continue; }
-            if chars[i] == string_char { in_string = false; }
+            if chars[i] == '\\' {
+                i += 2;
+                continue;
+            }
+            if chars[i] == string_char {
+                in_string = false;
+            }
         } else {
             if chars[i] == '"' || chars[i] == '\'' {
                 in_string = true;
@@ -201,14 +241,29 @@ mod tests;
 
 // ── Render ────────────────────────────────────────────────────────────────────
 
-fn render(stdout: &mut io::Stdout, lines: &Vec<String>, row: usize, col: usize, filename: &str, ext: &str) {
+fn render(
+    stdout: &mut io::Stdout,
+    lines: &[String],
+    row: usize,
+    col: usize,
+    filename: &str,
+    ext: &str,
+) {
     let (term_cols, term_rows) = terminal::size().unwrap_or((80, 24));
-    queue!(stdout, terminal::Clear(ClearType::All), cursor::MoveTo(0, 0)).ok();
+    queue!(
+        stdout,
+        terminal::Clear(ClearType::All),
+        cursor::MoveTo(0, 0)
+    )
+    .ok();
 
     // ── Header ────────────────────────────────────────────
-    let header = format!(" mini — {}  (Ctrl+S save  Ctrl+Z undo  Ctrl+Q quit)", filename);
+    let header = format!(
+        " mini — {}  (Ctrl+S save  Ctrl+Z undo  Ctrl+Q quit)",
+        filename
+    );
     let padded = format!("{:<width$}", header, width = term_cols as usize);
-    let blank  = format!("{:<width$}", "", width = term_cols as usize);
+    let blank = format!("{:<width$}", "", width = term_cols as usize);
     queue!(stdout, Print(format!("\x1b[7m{}\x1b[0m\n", padded))).ok();
     queue!(stdout, Print(format!("\x1b[7m{}\x1b[0m\n", blank))).ok();
 
@@ -232,40 +287,65 @@ fn render(stdout: &mut io::Stdout, lines: &Vec<String>, row: usize, col: usize, 
 
         if i == row {
             // Current line: dark background across full width
-            queue!(stdout, Print(format!(
-                "\x1b[90m\x1b[48;5;236m{}\x1b[0m\x1b[48;5;236m{}{}\x1b[0m\n",
-                line_num, highlighted, padding
-            ))).ok();
+            queue!(
+                stdout,
+                Print(format!(
+                    "\x1b[90m\x1b[48;5;236m{}\x1b[0m\x1b[48;5;236m{}{}\x1b[0m\n",
+                    line_num, highlighted, padding
+                ))
+            )
+            .ok();
         } else {
-            queue!(stdout, Print(format!(
-                "\x1b[90m{}\x1b[0m{}\n",
-                line_num, highlighted
-            ))).ok();
+            queue!(
+                stdout,
+                Print(format!("\x1b[90m{}\x1b[0m{}\n", line_num, highlighted))
+            )
+            .ok();
         }
     }
 
     // ── Status bar (2 rows tall) ──────────────────────────
-    let status = format!(" Ln {}, Col {} | {} lines ", row + 1, col + 1, lines.len());
+    // `col` is a byte offset; show and place the cursor by character.
+    let char_col = lines[row][..col].chars().count();
+    let status = format!(
+        " Ln {}, Col {} | {} lines ",
+        row + 1,
+        char_col + 1,
+        lines.len()
+    );
     let padded_status = format!("{:<width$}", status, width = term_cols as usize);
-    let blank_status  = format!("{:<width$}", "", width = term_cols as usize);
-    queue!(stdout,
+    let blank_status = format!("{:<width$}", "", width = term_cols as usize);
+    queue!(
+        stdout,
         cursor::MoveTo(0, term_rows - 2),
         Print(format!("\x1b[7m{}\x1b[0m", blank_status)),
         cursor::MoveTo(0, term_rows - 1),
         Print(format!("\x1b[7m{}\x1b[0m", padded_status))
-    ).ok();
+    )
+    .ok();
 
     // ── Reposition cursor (offset by gutter) ──────────────
     let screen_row = (row.saturating_sub(start_line) + 2) as u16;
-    let screen_col = (col + gutter) as u16;
+    let screen_col = (char_col + gutter) as u16;
     queue!(stdout, cursor::MoveTo(screen_col, screen_row)).ok();
     stdout.flush().ok();
 }
 
 // ── Save ──────────────────────────────────────────────────────────────────────
 
-fn save(stdout: &mut io::Stdout, filename: &str, lines: &Vec<String>) {
-    let content = lines.join("\n");
+/// How the file being edited separates and ends its lines, so saving
+/// writes it back the same way.
+struct LineEndings {
+    crlf: bool,
+    final_newline: bool,
+}
+
+fn save(stdout: &mut io::Stdout, filename: &str, lines: &[String], endings: &LineEndings) {
+    let eol = if endings.crlf { "\r\n" } else { "\n" };
+    let mut content = lines.join(eol);
+    if endings.final_newline {
+        content.push_str(eol);
+    }
     match fs::write(filename, &content) {
         Ok(_) => {}
         Err(e) => {
@@ -276,6 +356,36 @@ fn save(stdout: &mut io::Stdout, filename: &str, lines: &Vec<String>) {
             std::thread::sleep(std::time::Duration::from_secs(1));
         }
     }
+}
+
+// ── Cursor helpers ────────────────────────────────────────────────────────────
+//
+// The cursor column is a byte offset into the line, so it must always sit on
+// a character boundary or String::insert/remove will panic.
+
+/// The largest char boundary in `line` at or before `col`.
+fn floor_char_boundary(line: &str, col: usize) -> usize {
+    let mut col = col.min(line.len());
+    while !line.is_char_boundary(col) {
+        col -= 1;
+    }
+    col
+}
+
+/// The start of the character before `col`.
+fn prev_char_boundary(line: &str, col: usize) -> usize {
+    line[..col]
+        .chars()
+        .next_back()
+        .map_or(0, |c| col - c.len_utf8())
+}
+
+/// The start of the character after the one at `col`.
+fn next_char_boundary(line: &str, col: usize) -> usize {
+    line[col..]
+        .chars()
+        .next()
+        .map_or(col, |c| col + c.len_utf8())
 }
 
 // ── Entry point ───────────────────────────────────────────────────────────────
@@ -296,8 +406,30 @@ pub fn builtin_mini(args: &[String]) -> i32 {
         .unwrap_or("")
         .to_string();
 
-    // Load existing file content or start empty
-    let initial = fs::read_to_string(&filename).unwrap_or_default();
+    // mini draws a full-screen UI, so it needs a real terminal. Inside a
+    // pipeline stdout is captured, and the editor would hang the shell.
+    use std::io::IsTerminal;
+    if !io::stdout().is_terminal() {
+        eprintln!("mini: stdout is not a terminal (mini can't run in a pipeline)");
+        return 1;
+    }
+
+    // Load the file, or start empty if it doesn't exist yet. Any other read
+    // error (permissions, not UTF-8) must stop us: opening it as empty and
+    // saving would wipe the file.
+    let initial = match fs::read_to_string(&filename) {
+        Ok(text) => text,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(e) => {
+            eprintln!("mini: {filename}: {e}");
+            return 1;
+        }
+    };
+    let endings = LineEndings {
+        crlf: initial.contains("\r\n"),
+        // New files get a final newline, like most editors.
+        final_newline: initial.is_empty() || initial.ends_with('\n'),
+    };
     let mut lines: Vec<String> = if initial.is_empty() {
         vec![String::new()]
     } else {
@@ -317,20 +449,22 @@ pub fn builtin_mini(args: &[String]) -> i32 {
 
     loop {
         if let Ok(Event::Key(key)) = event::read() {
-            if key.kind != event::KeyEventKind::Press { continue; }
+            if key.kind != event::KeyEventKind::Press {
+                continue;
+            }
 
             match (key.modifiers, key.code) {
                 // ── Save ──────────────────────────────────────
                 (KeyModifiers::CONTROL, KeyCode::Char('s')) => {
-                    save(&mut stdout, &filename, &lines);
+                    save(&mut stdout, &filename, &lines, &endings);
                 }
 
                 // ── Undo ──────────────────────────────────────
                 (KeyModifiers::CONTROL, KeyCode::Char('z')) => {
                     if let Some((prev_lines, prev_row, prev_col)) = undo.pop() {
                         lines = prev_lines;
-                        row   = prev_row;
-                        col   = prev_col;
+                        row = prev_row;
+                        col = prev_col;
                     }
                 }
 
@@ -341,25 +475,33 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (_, KeyCode::Up) => {
                     if row > 0 {
                         row -= 1;
-                        col = col.min(lines[row].len());
+                        col = floor_char_boundary(&lines[row], col);
                     }
                 }
                 (_, KeyCode::Down) => {
                     if row + 1 < lines.len() {
                         row += 1;
-                        col = col.min(lines[row].len());
+                        col = floor_char_boundary(&lines[row], col);
                     }
                 }
                 (_, KeyCode::Left) => {
-                    if col > 0 { col -= 1; }
-                    else if row > 0 { row -= 1; col = lines[row].len(); }
+                    if col > 0 {
+                        col = prev_char_boundary(&lines[row], col);
+                    } else if row > 0 {
+                        row -= 1;
+                        col = lines[row].len();
+                    }
                 }
                 (_, KeyCode::Right) => {
-                    if col < lines[row].len() { col += 1; }
-                    else if row + 1 < lines.len() { row += 1; col = 0; }
+                    if col < lines[row].len() {
+                        col = next_char_boundary(&lines[row], col);
+                    } else if row + 1 < lines.len() {
+                        row += 1;
+                        col = 0;
+                    }
                 }
                 (_, KeyCode::Home) => col = 0,
-                (_, KeyCode::End)  => col = lines[row].len(),
+                (_, KeyCode::End) => col = lines[row].len(),
 
                 // ── Editing (all push undo before mutating) ───
                 (_, KeyCode::Enter) => {
@@ -372,7 +514,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (_, KeyCode::Backspace) => {
                     undo.push(&lines, row, col);
                     if col > 0 {
-                        col -= 1;
+                        col = prev_char_boundary(&lines[row], col);
                         lines[row].remove(col);
                     } else if row > 0 {
                         let cur = lines.remove(row);
@@ -395,7 +537,7 @@ pub fn builtin_mini(args: &[String]) -> i32 {
                 (KeyModifiers::NONE | KeyModifiers::SHIFT, KeyCode::Char(c)) => {
                     undo.push(&lines, row, col);
                     lines[row].insert(col, c);
-                    col += 1;
+                    col += c.len_utf8();
                 }
 
                 _ => {}

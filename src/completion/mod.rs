@@ -90,10 +90,10 @@ pub fn complete_path(partial: &str) -> Vec<String> {
 
 /// Complete command names from PATH
 pub fn complete_commands(partial: &str) -> Vec<String> {
-    let path_var = std::env::var("PATH").unwrap_or_default();
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
     let mut commands = Vec::new();
 
-    for dir in path_var.split(':') {
+    for dir in std::env::split_paths(&path_var) {
         let Ok(entries) = std::fs::read_dir(dir) else {
             continue;
         };
@@ -122,40 +122,9 @@ pub fn complete_commands(partial: &str) -> Vec<String> {
     commands
 }
 
-/// Shell builtin names for completion
-pub fn builtin_names() -> &'static [&'static str] {
-    &[
-        "cd",
-        "pwd",
-        "echo",
-        "export",
-        "unset",
-        "alias",
-        "unalias",
-        "history",
-        "source",
-        "help",
-        "jobs",
-        "fg",
-        "bg",
-        "kill",
-        "clear",
-        "cls",
-        "exit",
-        "quit",
-        "ls",
-        "true",
-        "false",
-        "test",
-        "functions",
-        "sleep",
-        "touch",
-        "mkdir",
-        "rm",
-        "cp",
-        "mv",
-        "cat",
-    ]
+/// Shell builtin names for completion, aliases included.
+pub fn builtin_names() -> Vec<&'static str> {
+    crate::executor::builtin::all_names().collect()
 }
 
 #[cfg(test)]

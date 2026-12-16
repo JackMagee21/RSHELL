@@ -61,33 +61,10 @@ pub fn command_not_found(cmd: &str) {
 }
 
 fn find_closest_command(cmd: &str) -> Option<String> {
-    let path_var = std::env::var("PATH").unwrap_or_default();
+    let path_var = std::env::var_os("PATH").unwrap_or_default();
     let mut best: Option<(String, usize)> = None;
-    let builtins = vec![
-        "cd",
-        "pwd",
-        "echo",
-        "export",
-        "unset",
-        "alias",
-        "unalias",
-        "history",
-        "source",
-        "help",
-        "jobs",
-        "fg",
-        "bg",
-        "kill",
-        "clear",
-        "exit",
-        "ls",
-        "true",
-        "false",
-        "test",
-        "functions",
-    ];
-    let mut candidates: Vec<String> = builtins.iter().map(|s| s.to_string()).collect();
-    for dir in path_var.split(':') {
+    let mut candidates: Vec<String> = super::all_names().map(String::from).collect();
+    for dir in std::env::split_paths(&path_var) {
         if let Ok(entries) = std::fs::read_dir(dir) {
             for entry in entries.flatten() {
                 candidates.push(entry.file_name().to_string_lossy().to_string());

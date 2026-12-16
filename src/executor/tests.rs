@@ -48,8 +48,8 @@ fn echo_redirect_expands_escape_sequences() {
 }
 
 #[test]
-fn is_builtin_cmd_recognises_builtins_and_rejects_unknowns() {
-    assert!(super::pipeline::is_builtin_cmd("echo"));
-    assert!(super::pipeline::is_builtin_cmd("grep"));
-    assert!(!super::pipeline::is_builtin_cmd("totally-not-a-command"));
+fn is_builtin_recognises_builtins_and_rejects_unknowns() {
+    assert!(super::builtin::is_builtin("echo"));
+    assert!(super::builtin::is_builtin("grep"));
+    assert!(!super::builtin::is_builtin("totally-not-a-command"));
 }

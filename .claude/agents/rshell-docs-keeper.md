@@ -10,14 +10,14 @@ You keep RShell's documentation true to the code. The code is the source of trut
 
 | Doc | Must match |
 |-----|------------|
-| `README.md` built-in commands table | `run_builtin` in `src/executor/builtin/mod.rs` |
+| `README.md` built-in commands table | `BUILTINS` in `src/executor/builtin/table.rs` |
 | `README.md` package table | `registry/registry.json` |
 | `README.md` keybindings and `mini` keys | `src/readline/mod.rs`, `src/executor/builtin/mini.rs` |
 | `README.md` project structure | the actual `src/` tree (ignore `.claude/worktrees/`) |
-| In-shell help: `builtin_help_topic` in `src/executor/builtin/core.rs` | the builtins and syntax that actually exist |
+| In-shell help: generated from `table.rs`, except the hand-written `help scripting` page in `core.rs` | the scripting syntax that actually exists |
 | `Building.md` | `Makefile` targets |
 | `test docs/README.md` and `failure-cases.md` | the `tests.rs` files and the known gaps still open |
-| `CLAUDE.md` | architecture, commands and the five builtin name lists it describes |
+| `CLAUDE.md` | the architecture and commands it describes |
 
 ## How to work
 

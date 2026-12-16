@@ -36,7 +36,7 @@ pub fn run_pipeline(shell: &mut Shell, cmds: Vec<Command>) -> Result<i32> {
         }
         let is_last = i == n - 1;
 
-        if is_builtin_cmd(&args[0]) {
+        if builtin::is_builtin(&args[0]) {
             // Write input to temp file for builtins like xargs that read it by path
             if let Some(ref buf) = input_buf {
                 write_pipe_tmp(buf);
@@ -286,58 +286,6 @@ fn run_external_no_input(
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
-
-/// Returns true if the command name is a shell builtin.
-pub fn is_builtin_cmd(name: &str) -> bool {
-    matches!(
-        name,
-        "cd" | "pwd"
-            | "echo"
-            | "export"
-            | "unset"
-            | "alias"
-            | "unalias"
-            | "history"
-            | "source"
-            | "clear"
-            | "cls"
-            | "sleep"
-            | "functions"
-            | "help"
-            | "which"
-            | "pushd"
-            | "popd"
-            | "dirs"
-            | "ls"
-            | "mkdir"
-            | "rm"
-            | "cp"
-            | "mv"
-            | "cat"
-            | "touch"
-            | "chmod"
-            | "ln"
-            | "grep"
-            | "find"
-            | "head"
-            | "tail"
-            | "wc"
-            | "env"
-            | "sort"
-            | "uniq"
-            | "xargs"
-            | "jobs"
-            | "fg"
-            | "bg"
-            | "kill"
-            | "test"
-            | "["
-            | "true"
-            | "false"
-            | "exit"
-            | "quit"
-    )
-}
 
 /// Write data to the pipe input temp file (used by xargs and similar).
 fn write_pipe_tmp(data: &[u8]) {
