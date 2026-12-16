@@ -1,11 +1,10 @@
-// src/parser/tokenizer.rs
-//
-// Converts a raw input string into a flat list of tokens. Words keep their
-// raw text (quotes included); expansion and quote removal happen at run
-// time in executor::expand, as POSIX specifies.
+//! Converts a raw input string into a flat list of tokens. Words keep their
+//! raw text (quotes included); expansion and quote removal happen at run
+//! time in executor::expand, as POSIX specifies.
 
 use anyhow::Result;
 
+/// A word (raw text, quotes kept) or an operator.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Token {
     Word(String),
@@ -21,6 +20,7 @@ pub enum Token {
     RedirectErrOut,
 }
 
+/// Split `input` into words and operators. Errors on an unterminated quote or `$(`.
 pub fn tokenize(input: &str) -> Result<Vec<Token>> {
     let mut tokens = Vec::new();
     let mut chars = input.chars().peekable();

@@ -49,7 +49,9 @@ fn echo_redirect_expands_escape_sequences() {
 
 #[test]
 fn is_builtin_recognises_builtins_and_rejects_unknowns() {
-    assert!(super::builtin::is_builtin("echo"));
-    assert!(super::builtin::is_builtin("grep"));
-    assert!(!super::builtin::is_builtin("totally-not-a-command"));
+    assert!(crate::executor::builtin::is_builtin("echo"));
+    assert!(crate::executor::builtin::is_builtin("grep"));
+    assert!(!crate::executor::builtin::is_builtin(
+        "totally-not-a-command"
+    ));
 }

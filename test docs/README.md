@@ -26,7 +26,8 @@ Unit tests use Rust's built-in test framework. Most modules keep their tests in 
 | Parser | `src/parser/mod.rs` | `src/parser/tests.rs` |
 | Tokenizer | `src/parser/tokenizer.rs` | `src/parser/tokenizer/tests.rs` |
 | Block parsing (`if`/`for`/`while`) | `src/parser/block.rs` | `src/parser/block/tests.rs` |
-| Variable and arithmetic expansion | `src/executor/expand.rs` | `src/executor/expand/tests.rs` |
+| Word expansion | `src/executor/expand.rs` | `src/executor/expand/tests.rs` |
+| Arithmetic `$((…))` | `src/executor/expand/arithmetic.rs` | `src/executor/expand/arithmetic/tests.rs` |
 | `test` / `[` builtin | `src/executor/builtin/test.rs` | `src/executor/builtin/test/tests.rs` |
 | Filesystem builtins | `src/executor/builtin/fs.rs` | `src/executor/builtin/fs/tests.rs` |
 | Other builtins | `src/executor/builtin/*` | `*/tests.rs` next to each one |
@@ -55,4 +56,4 @@ To add a case, add a line to the right table in `tests/inputs.rs`. To get the ex
 These are behaviours that are not tested yet, or that look wrong but are not asserted:
 
 - **Output-producing behaviour** (command substitution, anything printed) is tested end to end in `tests/cli.rs`, which runs the real binary with `-c`. libtest captures `println!` inside unit tests, so those can't see it.
-- **Untested modules.** `src/executor/builtin/pkg/`, `src/executor/mod.rs`, and `src/shell/` have many error branches with no failure-case tests.
+- **Untested modules.** `src/executor/builtin/pkg/`, the executor (`src/executor/*.rs`), and `src/shell/` have many error branches with no failure-case tests.

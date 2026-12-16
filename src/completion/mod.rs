@@ -1,5 +1,4 @@
-// src/completion/mod.rs
-// Tab completion engine - completes file paths and command names
+//! Tab completion engine - completes file paths and command names
 
 use std::path::PathBuf;
 

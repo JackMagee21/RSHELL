@@ -23,9 +23,11 @@ CI (`.github/workflows/ci.yml`) runs on every push to `main` and on every PR. It
 
 ## Architecture
 
-Input flow: `main.rs` → `Shell::eval` (`src/shell/mod.rs`) → `parser::parse` → `executor::execute`.
+Input flow: `main.rs` → `Shell::eval` (`src/shell/mod.rs`) → `parser::parse` → `executor::execute`. `ARCHITECTURE.md` has the full flow, the file map and a "to change X, edit Y" table; keep it current when files move.
 
-- **Modes** (`main.rs` `parse_args`/`run`, following sh/bash):
+**One job per file.** Each file starts with a `//!` line stating its job, and everything another file uses has a `///` comment. When a change gives a file a second job, put that in a new file.
+
+- **Modes** (`cli.rs` `parse_args`, `main.rs` `run`, following sh/bash):
   - `rSHELL script.sh args…` runs a script file.
   - `rSHELL -c 'cmd' [name args…]` runs a command string.
   - `-s`, or piped stdin with no script, reads commands from stdin.
@@ -39,16 +41,16 @@ Input flow: `main.rs` → `Shell::eval` (`src/shell/mod.rs`) → `parser::parse`
 - **`Shell::eval` does work before the parser runs.** Function definitions (`name() {…}`, `function name`) are detected by `parse_function_start` and stored directly, bypassing the parser.
 - **`Shell::persist`**: aliases and functions are written back to `~/.myshellrc` as soon as they're defined, but only when `persist` is true. `main.rs` sets it only for interactive sessions, after the rc file has loaded, so scripts and `-c` never rewrite the user's rc file.
 - **Parser** (`src/parser/`): `if`/`for`/`while` are recognized only at the very start of the input and handed to `block.rs` as raw text (before tokenizing). Everything else goes through `tokenizer.rs`, which only finds word boundaries and keeps each word's **raw text, quotes included**, then recursive descent `parse_sequence` → `parse_and_or` → `parse_pipeline` → `parse_simple`. AST is in `ast.rs`.
-- **Functions** are stored as `Vec<String>` of raw lines (`ShellFunction`), and each line is re-`eval`ed on call, with `$1..$9` saved and restored around it.
-- **Word expansion** (`src/executor/expand.rs`, `expand_word`) runs at execution time, in POSIX order: `~`, then `$var`/`${var}`/`$(…)`/backticks/`$((…))`, then field splitting of unquoted results, then globbing of unquoted patterns (the `glob` crate), then quote removal. Quoting decides what is expanded, so nothing earlier may strip quotes or expand. `expand_word_single` is the no-split, no-glob version, for assignment values and redirect targets.
-- **`run_simple`** (`src/executor/mod.rs`): leading `NAME=value` words are assignments. On their own they set the variable; before a command they apply to that command only. Then come expansion, alias, user function, builtin, and finally an external process.
+- **Functions** (`shell/functions.rs` stores them, `executor/function.rs` calls them) are stored as `Vec<String>` of raw lines (`ShellFunction`), and each line is re-`eval`ed on call, with `$1..$9` saved and restored around it.
+- **Word expansion** (`src/executor/expand.rs`, `expand_word`; `$((…))` in `expand/arithmetic.rs`, `$(…)` in `expand/command_subst.rs`) runs at execution time, in POSIX order: `~`, then `$var`/`${var}`/`$(…)`/backticks/`$((…))`, then field splitting of unquoted results, then globbing of unquoted patterns (the `glob` crate), then quote removal. Quoting decides what is expanded, so nothing earlier may strip quotes or expand. `expand_word_single` is the no-split, no-glob version, for assignment values and redirect targets.
+- **`run_simple`** (`src/executor/simple.rs`): leading `NAME=value` words are assignments. On their own they set the variable; before a command they apply to that command only. Then come expansion, alias, user function, builtin, and finally an external process.
 - **Environment is kept in two places**: `shell.env` and the real process env (`std::env::set_var`). Code that sets variables updates both; keep that in step.
-- **Command substitution `$(…)`** runs inside RShell on a `clone()` of the `Shell`, with stdout captured by `pipeline::capture_stdout`. The working directory and process env are restored afterwards, so it behaves as a POSIX subshell.
-- **`capture_stdout`** (`pipeline.rs`) swaps fd 1 (Unix) or the std output handle (Windows) for a pipe, which a thread drains. Builtin pipeline stages use it too. Anything that prints during a unit test lands in libtest's capture, not fd 1, so test output-producing behaviour end to end in `tests/cli.rs`, which runs the real binary.
+- **Command substitution `$(…)`** runs inside RShell on a `clone()` of the `Shell`, with stdout captured by `capture::capture_stdout`. The working directory and process env are restored afterwards, so it behaves as a POSIX subshell.
+- **`capture_stdout`** (`executor/capture.rs`) swaps fd 1 (Unix) or the std output handle (Windows) for a pipe, which a thread drains. Builtin pipeline stages use it too. Anything that prints during a unit test lands in libtest's capture, not fd 1, so test output-producing behaviour end to end in `tests/cli.rs`, which runs the real binary.
 
 ### Builtins and pipelines
 
-- **`BUILTINS` in `src/executor/builtin/table.rs` is the only list of builtins.** Each entry has its names (aliases included), its help category, a usage line, a one-line summary, and a `run: fn(&mut Shell, &[String]) -> i32`. Dispatch (`run_builtin`), pipelines (`is_builtin`), `which`, "did you mean?" suggestions, tab completion and the `help` pages are all generated from it, so adding a builtin is one entry there. The `help scripting` page is the only hand-written one, in `core.rs`.
+- **`BUILTINS` in `src/executor/builtin/table.rs` is the only list of builtins.** Each entry has its names (aliases included), its help category, a usage line, a one-line summary, and a `run: fn(&mut Shell, &[String]) -> i32`. Dispatch (`run_builtin`), pipelines (`is_builtin`), `which`, "did you mean?" suggestions, tab completion and the `help` pages are all generated from it, so adding a builtin is one entry there. The `help scripting` page is the only hand-written one, in `help.rs`.
 - Builtins return exit codes and print their own errors.
 - **How builtins get piped input**: `pipeline.rs` writes the previous stage's output to a temp file (`rshell_pipe_<pid>.tmp` in the temp dir) and **appends that path as the last argument**. So a builtin works in a pipeline only if it accepts a trailing file path argument. Builtin stdout is captured by swapping fd 1 with `dup2` on Unix, or `SetStdHandle` on Windows.
 
@@ -62,7 +64,7 @@ Platform differences use `#[cfg(unix)]` / `#[cfg(windows)]` throughout (job reap
 
 ### User state
 
-`~/.myshellrc` is sourced at startup. Aliases and functions defined during a session are written back to it automatically (`src/shell/persist.rs`). History is kept by `src/shell/history.rs`, which also handles `!!` / `!n` expansion before eval.
+`~/.myshellrc` is sourced at startup. Aliases and functions defined during a session are written back to it automatically (`src/shell/rc.rs`, which also loads it). History is kept by `src/shell/history.rs`, which also handles `!!` / `!n` expansion before eval.
 
 ## Tests
 
@@ -75,7 +77,7 @@ Unit tests sit next to the code: `foo.rs` declares `#[cfg(test)] mod tests;`, an
 
 `tests/inputs.rs` holds about 230 table-driven input cases (the expected results come from `/bin/sh`). Known bugs are `#[ignore]` cases that state the correct result: run `cargo test -- --ignored` to list them, and move a case into its group once it passes. `odd_*` tests sweep thousands of generated inputs (`src/test_inputs.rs`) to make sure nothing panics.
 
-`test docs/README.md` lists known untested or questionable behaviour (unterminated quotes accepted, trailing garbage in arithmetic, possible `i64` overflow panic, untested `pkg/`, `executor/mod.rs`, `shell/`). `test docs/failure-cases.md` documents the failure-case tests.
+`test docs/README.md` lists known untested or questionable behaviour (unterminated quotes accepted, trailing garbage in arithmetic, possible `i64` overflow panic, untested `pkg/`, the executor, `shell/`). `test docs/failure-cases.md` documents the failure-case tests.
 
 ## Direction
 

@@ -72,7 +72,7 @@ fn lookup_rejects_unknown_and_empty_names() {
 
 #[test]
 fn help_accepts_every_topic_and_rejects_unknown() {
-    use crate::executor::builtin::core::builtin_help_topic;
+    use crate::executor::builtin::help::builtin_help_topic;
     let help = |topic: &str| builtin_help_topic(&["help".to_string(), topic.to_string()]);
     for category in Category::ALL {
         for topic in category.topics() {

@@ -1,6 +1,6 @@
-// src/executor/builtin/text.rs
-// Text processing commands: head, tail, wc, env, sort, uniq, xargs
+//! Text output and processing: echo, head, tail, wc, sort, uniq.
 
+/// `head [-n N] FILE`: Show first N lines (default 10).
 pub fn builtin_head(args: &[String]) -> i32 {
     let mut lines = 10usize;
     let mut files = Vec::new();
@@ -53,6 +53,7 @@ pub fn builtin_head(args: &[String]) -> i32 {
     code
 }
 
+/// `tail [-n N] FILE`: Show last N lines (default 10).
 pub fn builtin_tail(args: &[String]) -> i32 {
     let mut lines = 10usize;
     let mut files = Vec::new();
@@ -107,6 +108,7 @@ pub fn builtin_tail(args: &[String]) -> i32 {
     code
 }
 
+/// `wc [-lwc] FILE`: Count lines (-l), words (-w), chars (-c).
 pub fn builtin_wc(args: &[String]) -> i32 {
     let mut count_lines = false;
     let mut count_words = false;
@@ -190,51 +192,7 @@ fn print_wc(l: usize, w: usize, c: usize, cl: bool, cw: bool, cc: bool, label: &
     println!("{} {}", parts.join(""), label);
 }
 
-pub fn builtin_env(args: &[String]) -> i32 {
-    if args.len() == 1 {
-        let mut vars: Vec<(String, String)> = std::env::vars().collect();
-        vars.sort_by(|a, b| a.0.cmp(&b.0));
-        for (k, v) in vars {
-            println!("{}={}", k, v);
-        }
-        return 0;
-    }
-    let mut extra_vars: Vec<(String, String)> = Vec::new();
-    let mut cmd_start = 1;
-    for (i, arg) in args[1..].iter().enumerate() {
-        if let Some((k, v)) = arg.split_once('=') {
-            extra_vars.push((k.to_string(), v.to_string()));
-            cmd_start = i + 2;
-        } else {
-            break;
-        }
-    }
-    if cmd_start >= args.len() {
-        let mut vars: Vec<(String, String)> = std::env::vars().collect();
-        for (k, v) in &extra_vars {
-            vars.retain(|(ek, _)| ek != k);
-            vars.push((k.clone(), v.clone()));
-        }
-        vars.sort_by(|a, b| a.0.cmp(&b.0));
-        for (k, v) in vars {
-            println!("{}={}", k, v);
-        }
-        return 0;
-    }
-    let mut cmd = std::process::Command::new(&args[cmd_start]);
-    cmd.args(&args[cmd_start + 1..]);
-    for (k, v) in extra_vars {
-        cmd.env(k, v);
-    }
-    match cmd.status() {
-        Ok(status) => status.code().unwrap_or(0),
-        Err(e) => {
-            eprintln!("env: {}: {}", args[cmd_start], e);
-            1
-        }
-    }
-}
-
+/// `sort [-rn] FILE`: Sort lines (-r reverse, -n numeric).
 pub fn builtin_sort(args: &[String]) -> i32 {
     let mut reverse = false;
     let mut unique = false;
@@ -294,6 +252,7 @@ pub fn builtin_sort(args: &[String]) -> i32 {
     0
 }
 
+/// `uniq [-c] FILE`: Remove duplicate lines (-c count).
 pub fn builtin_uniq(args: &[String]) -> i32 {
     let mut count = false;
     let mut unique_only = false;
@@ -360,68 +319,22 @@ pub fn builtin_uniq(args: &[String]) -> i32 {
     0
 }
 
-pub fn builtin_xargs(args: &[String]) -> i32 {
-    if args.len() < 2 {
-        eprintln!("usage: xargs <command> [args...]");
-        return 1;
+/// `echo [-n] [args]`: Print text (-n no newline).
+pub fn builtin_echo(args: &[String]) -> i32 {
+    let mut no_newline = false;
+    let mut start = 1;
+    if args.get(1).map(|s| s.as_str()) == Some("-n") {
+        no_newline = true;
+        start = 2;
     }
-
-    let tmp = std::env::temp_dir().join("rshell_pipe_in.tmp");
-    let input = match std::fs::read_to_string(&tmp) {
-        Ok(s) => s,
-        Err(_) => {
-            eprintln!("xargs: no input (must be used in a pipeline)");
-            return 1;
-        }
-    };
-
-    let file_args: Vec<String> = input
-        .lines()
-        .map(|l| l.trim().to_string())
-        .filter(|l| !l.is_empty())
-        .collect();
-
-    if file_args.is_empty() {
-        return 0;
+    let output = args[start..]
+        .join(" ")
+        .replace("\\n", "\n")
+        .replace("\\t", "\t");
+    if no_newline {
+        print!("{}", output);
+    } else {
+        println!("{}", output);
     }
-
-    let cmd_name = &args[1];
-    let initial_args = &args[2..];
-
-    let mut full_args: Vec<String> = vec![cmd_name.clone()];
-    full_args.extend(initial_args.iter().cloned());
-    full_args.extend(file_args);
-
-    // Try as builtin first, then fall back to external
-    // We need a shell reference for builtins that need it — for stateless
-    // builtins (wc, grep, sort etc) we can call them directly
-    match cmd_name.as_str() {
-        "wc" => super::text::builtin_wc(&full_args),
-        "grep" => super::grep::builtin_grep(&full_args),
-        "sort" => super::text::builtin_sort(&full_args),
-        "head" => super::text::builtin_head(&full_args),
-        "tail" => super::text::builtin_tail(&full_args),
-        "cat" => super::fs::builtin_cat(&full_args),
-        "rm" => super::fs::builtin_rm(&full_args),
-        "chmod" => super::fs::builtin_chmod(&full_args),
-        _ => {
-            // Fall back to external command
-            crossterm::terminal::disable_raw_mode().ok();
-            let mut cmd = std::process::Command::new(cmd_name);
-            cmd.args(&full_args[1..]);
-            let code = match cmd.status() {
-                Ok(status) => status.code().unwrap_or(0),
-                Err(e) => {
-                    if e.kind() == std::io::ErrorKind::NotFound {
-                        eprintln!("xargs: {}: command not found", cmd_name);
-                    } else {
-                        eprintln!("xargs: {}: {}", cmd_name, e);
-                    }
-                    1
-                }
-            };
-            crossterm::terminal::enable_raw_mode().ok();
-            code
-        }
-    }
+    0
 }

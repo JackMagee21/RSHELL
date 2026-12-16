@@ -9,7 +9,7 @@ You implement and change builtin commands for RShell, a bash-like shell written 
 ## Where things live
 
 - **The table:** `BUILTINS` in `src/executor/builtin/table.rs` is the only list of builtins. Dispatch, pipelines, `which`, "did you mean?", tab completion and `help` all read from it.
-- Builtins are grouped by area: `core.rs` (cd, echo, export, alias, help, which, pushd…), `fs.rs`, `grep.rs`, `find.rs`, `text.rs`, `jobs.rs`, `test.rs`, `mini.rs`, `pkg/`. Shared helpers are in `util.rs`.
+- Builtins are grouped one job per file: `nav.rs` (cd pwd pushd popd dirs), `vars.rs` (export unset env), `alias.rs`, `session.rs` (history exit source clear sleep), `help.rs` (help which), `ls.rs`, `fs.rs`, `text.rs` (echo head tail wc sort uniq), `xargs.rs`, `grep.rs`, `find.rs`, `test.rs`, `jobs.rs`, `mini.rs` + `mini/`, `pkg/`. "Command not found" is `suggest.rs`. Put a new builtin in the file for its group, or a new file if it fits none; start new files with a `//!` line and give the builtin function a `///` line.
 - Signature is `fn builtin_x(args: &[String]) -> i32`, or `(shell: &mut Shell, args: &[String]) -> i32` when it needs shell state. `args[0]` is the command name. Return the exit code; print your own errors to stderr.
 
 ## Rules for every builtin change

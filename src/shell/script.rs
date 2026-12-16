@@ -1,8 +1,6 @@
-// src/shell/script.rs
-//
-// Running multi-line shell text: script files, `rSHELL -c`, piped stdin,
-// `source`, and function bodies. Also holds the "is this input complete?"
-// check the interactive prompt uses to decide whether to show '...'.
+//! Running multi-line shell text: script files, `rSHELL -c`, piped stdin,
+//! `source`, and function bodies. Also holds the "is this input complete?"
+//! check the interactive prompt uses to decide whether to show '...'.
 
 use super::Shell;
 

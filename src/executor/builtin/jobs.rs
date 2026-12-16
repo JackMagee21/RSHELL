@@ -1,6 +1,8 @@
-// src/executor/builtin/jobs.rs
+//! jobs, fg, bg, kill: listing and controlling background jobs.
+
 use crate::shell::{JobStatus, Shell};
 
+/// `jobs`: List background jobs.
 pub fn builtin_jobs(shell: &mut Shell) -> i32 {
     shell.reap_jobs();
     if shell.jobs.is_empty() {
@@ -26,6 +28,7 @@ pub fn builtin_jobs(shell: &mut Shell) -> i32 {
     0
 }
 
+/// `fg [%id]`: Bring job to foreground.
 pub fn builtin_fg(shell: &mut Shell, args: &[String]) -> i32 {
     let job_id = get_job_id(shell, args);
     let (_pid, command) = match job_id.and_then(|id| shell.jobs.get(&id)) {
@@ -61,6 +64,7 @@ pub fn builtin_fg(shell: &mut Shell, args: &[String]) -> i32 {
     }
 }
 
+/// `bg [%id]`: Resume stopped job in background.
 pub fn builtin_bg(shell: &mut Shell, args: &[String]) -> i32 {
     let job_id = get_job_id(shell, args);
     let (_pid, command) = match job_id.and_then(|id| shell.jobs.get_mut(&id)) {
@@ -81,6 +85,7 @@ pub fn builtin_bg(shell: &mut Shell, args: &[String]) -> i32 {
     0
 }
 
+/// `kill [%id|pid]`: Kill a job or process.
 pub fn builtin_kill(shell: &mut Shell, args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: kill [%jobid | pid]");
@@ -130,6 +135,7 @@ pub fn builtin_kill(shell: &mut Shell, args: &[String]) -> i32 {
     0
 }
 
+/// The job named by `args[1]` (`%2` or `2`), or the newest job when none is given.
 pub fn get_job_id(shell: &Shell, args: &[String]) -> Option<usize> {
     if let Some(arg) = args.get(1) {
         arg.trim_start_matches('%').parse().ok()

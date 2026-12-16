@@ -1,4 +1,4 @@
-// Tests for src/executor/builtin/util.rs
+// Tests for ls.rs: output formatting helpers.
 use super::*;
 
 #[test]
@@ -14,18 +14,6 @@ fn format_size_picks_the_right_unit() {
     assert_eq!(format_size(2048), "2.0K");
     assert_eq!(format_size(5 * 1_048_576), "5.0M");
     assert_eq!(format_size(3 * 1_073_741_824), "3.0G");
-}
-
-#[test]
-fn levenshtein_identical_strings_is_zero() {
-    assert_eq!(levenshtein("ls", "ls"), 0);
-}
-
-#[test]
-fn levenshtein_counts_edits() {
-    assert_eq!(levenshtein("kitten", "sitting"), 3);
-    assert_eq!(levenshtein("gti", "git"), 2);
-    assert_eq!(levenshtein("", "abc"), 3);
 }
 
 #[test]

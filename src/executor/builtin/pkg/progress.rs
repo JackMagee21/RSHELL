@@ -1,7 +1,5 @@
-// src/executor/builtin/pkg/progress.rs
-//
-// Terminal progress-bar rendering used during download, extraction, and
-// uninstallation.  Nothing in here touches the filesystem or network.
+//! Terminal progress-bar rendering used during download, extraction, and
+//! uninstallation.  Nothing in here touches the filesystem or network.
 
 use std::io::Write;
 
@@ -27,6 +25,7 @@ fn make_bar(percent: usize) -> String {
 
 // ── Public printers ───────────────────────────────────────────────────────────
 
+/// Redraw the download bar; shows bytes only when the total size is unknown.
 pub fn print_download_progress(downloaded: u64, total: Option<u64>) {
     match total {
         Some(t) if t > 0 => {
@@ -49,6 +48,7 @@ pub fn print_download_progress(downloaded: u64, total: Option<u64>) {
     std::io::stdout().flush().ok();
 }
 
+/// Redraw the extraction bar.
 pub fn print_extract_progress(current: usize, total: usize) {
     if total == 0 {
         return;
@@ -64,6 +64,7 @@ pub fn print_extract_progress(current: usize, total: usize) {
     std::io::stdout().flush().ok();
 }
 
+/// Redraw the uninstall bar with the file being removed.
 pub fn print_uninstall_progress(current: usize, total: usize, filename: &str) {
     if total == 0 {
         return;
@@ -78,6 +79,7 @@ pub fn print_uninstall_progress(current: usize, total: usize, filename: &str) {
     std::io::stdout().flush().ok();
 }
 
+/// Erase the progress bar line.
 pub fn clear_progress_line() {
     print!("\r{}\r", " ".repeat(70));
     std::io::stdout().flush().ok();

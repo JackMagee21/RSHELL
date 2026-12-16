@@ -1,23 +1,16 @@
-// src/executor/expand.rs
-//
-// Word expansion, in POSIX order: tilde, parameter, command substitution
-// and arithmetic, then field splitting, globbing and quote removal. Words
-// arrive raw from the tokenizer, quotes included, so quoting decides what
-// is expanded, split and globbed.
+//! Word expansion, in POSIX order: tilde, parameter, command substitution and
+//! arithmetic, then field splitting, globbing and quote removal. Words arrive raw
+//! from the tokenizer, quotes included, so quoting decides what is expanded,
+//! split and globbed. `$((…))` lives in `arithmetic.rs`, `$(…)` in `command_subst.rs`.
+
+mod arithmetic;
+mod command_subst;
 
 use crate::shell::Shell;
 use anyhow::{bail, Result};
-use std::cell::Cell;
-
-thread_local! {
-    /// Exit status of the most recent command substitution.
-    static SUBST_STATUS: Cell<Option<i32>> = const { Cell::new(None) };
-}
-
-/// The exit status of the last `$(…)` since the previous call, if any.
-pub fn take_subst_status() -> Option<i32> {
-    SUBST_STATUS.take()
-}
+use arithmetic::arithmetic;
+use command_subst::command_substitution;
+pub use command_subst::take_subst_status;
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -328,165 +321,6 @@ fn lookup_var(shell: &Shell, name: &str) -> String {
         .cloned()
         .or_else(|| std::env::var(name).ok())
         .unwrap_or_default()
-}
-
-// ── Arithmetic ────────────────────────────────────────────────────────────────
-
-/// Evaluate `$((expr))`: expand `$`-references, then treat bare names as
-/// variables (unset or empty = 0), as POSIX allows.
-fn arithmetic(shell: &Shell, expr: &str) -> Result<i64> {
-    let expr = expand_word_single(shell, expr)?;
-    let mut resolved = String::new();
-    let mut chars = expr.chars().peekable();
-    while let Some(&c) = chars.peek() {
-        if c.is_alphabetic() || c == '_' {
-            let mut name = String::new();
-            while let Some(c) = chars.next_if(|c| c.is_alphanumeric() || *c == '_') {
-                name.push(c);
-            }
-            let value = lookup_var(shell, &name);
-            resolved.push_str(if value.trim().is_empty() {
-                "0"
-            } else {
-                value.trim()
-            });
-        } else {
-            resolved.push(c);
-            chars.next();
-        }
-    }
-    eval_arithmetic(&resolved).map_err(|e| anyhow::anyhow!("arithmetic: {e}"))
-}
-
-// ── Command substitution ──────────────────────────────────────────────────────
-
-/// Run `cmd` inside RShell, in a copy of the shell so variable, `cd` and
-/// function changes stay inside it (POSIX subshell), and return its output
-/// minus trailing newlines.
-fn command_substitution(shell: &Shell, cmd: &str) -> String {
-    let mut sub = shell.clone();
-    sub.persist = false;
-    sub.subshell = true;
-
-    let cwd = std::env::current_dir().ok();
-    let env_before: Vec<_> = std::env::vars_os().collect();
-
-    let out = super::pipeline::capture_stdout(|| {
-        sub.run_script(cmd, "$(…)");
-    });
-    SUBST_STATUS.set(Some(sub.exit_requested.unwrap_or(sub.last_exit_code)));
-
-    // Undo the process-wide changes the subshell made.
-    if let Some(cwd) = cwd {
-        std::env::set_current_dir(cwd).ok();
-    }
-    for (key, _) in std::env::vars_os() {
-        if !env_before.iter().any(|(k, _)| *k == key) {
-            unsafe { std::env::remove_var(&key) };
-        }
-    }
-    for (key, value) in env_before {
-        // Windows' hidden per-drive keys (`=C:`) can't be passed to set_var.
-        if key.to_string_lossy().starts_with('=') {
-            continue;
-        }
-        if std::env::var_os(&key).as_ref() != Some(&value) {
-            unsafe { std::env::set_var(&key, &value) };
-        }
-    }
-
-    let text = String::from_utf8_lossy(&out);
-    text.trim_end_matches(['\n', '\r']).to_string()
-}
-
-fn eval_arithmetic(expr: &str) -> Result<i64> {
-    let (value, rest) = parse_additive(expr.trim())?;
-    if !rest.trim().is_empty() {
-        bail!("unexpected '{}'", rest.trim());
-    }
-    Ok(value)
-}
-
-/// Checked i64 arithmetic: overflow is an error, not a panic.
-fn checked(value: Option<i64>) -> Result<i64> {
-    value.ok_or_else(|| anyhow::anyhow!("integer overflow"))
-}
-
-fn parse_additive(s: &str) -> Result<(i64, &str)> {
-    let (mut left, mut rest) = parse_multiplicative(s)?;
-    loop {
-        let r = rest.trim_start();
-        if let Some(r) = r.strip_prefix('+') {
-            let (right, new_rest) = parse_multiplicative(r.trim_start())?;
-            left = checked(left.checked_add(right))?;
-            rest = new_rest;
-        } else if let Some(r) = r.strip_prefix('-') {
-            let (right, new_rest) = parse_multiplicative(r.trim_start())?;
-            left = checked(left.checked_sub(right))?;
-            rest = new_rest;
-        } else {
-            break;
-        }
-    }
-    Ok((left, rest))
-}
-
-fn parse_multiplicative(s: &str) -> Result<(i64, &str)> {
-    let (mut left, mut rest) = parse_unary(s)?;
-    loop {
-        let r = rest.trim_start();
-        if let Some(r) = r.strip_prefix('*') {
-            let (right, new_rest) = parse_unary(r.trim_start())?;
-            left = checked(left.checked_mul(right))?;
-            rest = new_rest;
-        } else if let Some(r) = r.strip_prefix('/') {
-            let (right, new_rest) = parse_unary(r.trim_start())?;
-            if right == 0 {
-                anyhow::bail!("division by zero");
-            }
-            left = checked(left.checked_div(right))?;
-            rest = new_rest;
-        } else if let Some(r) = r.strip_prefix('%') {
-            let (right, new_rest) = parse_unary(r.trim_start())?;
-            if right == 0 {
-                anyhow::bail!("modulo by zero");
-            }
-            left = checked(left.checked_rem(right))?;
-            rest = new_rest;
-        } else {
-            break;
-        }
-    }
-    Ok((left, rest))
-}
-
-fn parse_unary(s: &str) -> Result<(i64, &str)> {
-    let s = s.trim_start();
-    if let Some(r) = s.strip_prefix('-') {
-        let (val, rest) = parse_primary(r.trim_start())?;
-        Ok((checked(val.checked_neg())?, rest))
-    } else if let Some(r) = s.strip_prefix('+') {
-        parse_primary(r.trim_start())
-    } else {
-        parse_primary(s)
-    }
-}
-
-fn parse_primary(s: &str) -> Result<(i64, &str)> {
-    let s = s.trim_start();
-    if let Some(r) = s.strip_prefix('(') {
-        let (val, rest) = parse_additive(r.trim_start())?;
-        match rest.trim_start().strip_prefix(')') {
-            Some(rest) => Ok((val, rest)),
-            None => anyhow::bail!("expected closing )"),
-        }
-    } else {
-        let end = s.find(|c: char| !c.is_ascii_digit()).unwrap_or(s.len());
-        if end == 0 {
-            anyhow::bail!("expected number, got: {}", s);
-        }
-        Ok((s[..end].parse()?, &s[end..]))
-    }
 }
 
 #[cfg(test)]

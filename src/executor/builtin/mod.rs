@@ -1,18 +1,26 @@
-// src/executor/builtin/mod.rs
-mod core;
+//! Builtin commands. `table.rs` is the single list of them; each other file holds one
+//! group of commands. `run_builtin` dispatches a command name to its entry.
+
+mod alias;
 mod find;
 mod fs;
 mod grep;
+mod help;
 mod jobs;
+mod ls;
 mod mini;
+mod nav;
 pub mod pkg;
+mod session;
+mod suggest;
 mod table;
 mod test;
 mod text;
-mod util;
+mod vars;
+mod xargs;
 
+pub use suggest::command_not_found;
 pub use table::{all_names, is_builtin};
-pub use util::command_not_found;
 
 use crate::shell::Shell;
 

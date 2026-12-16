@@ -1,6 +1,6 @@
-// src/executor/builtin/grep.rs
-// Built-in grep — basic pattern matching in files or stdin
+//! Built-in grep — basic pattern matching in files or stdin
 
+/// `grep [-rnivc] PAT [FILE]`: Search for pattern in files.
 pub fn builtin_grep(args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: grep [-rnivc] <pattern> [file ...]");

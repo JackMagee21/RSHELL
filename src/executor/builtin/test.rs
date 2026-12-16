@@ -1,5 +1,6 @@
-// src/executor/builtin/test.rs
+//! test and [: evaluate file checks (-f, -d, -e …), string and integer comparisons; exit 0 for true.
 
+/// `test EXPR / [ EXPR ]`: Evaluate a condition (-f, -d, -z, -eq ...).
 pub fn builtin_test(args: &[String]) -> i32 {
     // Arguments arrive already expanded; expanding again would re-read `$`
     // in values like '$5'.
