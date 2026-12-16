@@ -8,11 +8,11 @@ You work on how RShell turns typed text into commands. RShell is a bash-like she
 
 ## The input pipeline, in order
 
-1. `src/main.rs`, `is_incomplete`: decides whether to keep prompting with `...` (trailing `|`, `&&`, `||` or `\`; open quotes; `do`/`then`/`{` versus `done`/`fi`). **New block syntax must be added here too**, or multiline input will be cut off early or never end.
+1. `src/shell/script.rs`, `is_incomplete`: decides whether to keep prompting with `...` (trailing `|`, `&&`, `||` or `\`; open quotes; `do`/`then`/`{` versus `done`/`fi`). **New block syntax must be added here too**, or multiline input will be cut off early or never end.
 2. `src/shell/history.rs`: `!!` / `!n` expansion.
-3. `Shell::eval` in `src/shell/mod.rs`: detects function definitions with `parse_function_start` and stores them **without going through the parser**. Then it runs `expand_arithmetic` over the **whole input string**, before parsing.
+3. `Shell::eval` in `src/shell/mod.rs`: detects function definitions with `parse_function_start` (`src/shell/functions.rs`) and stores them **without going through the parser**.
 4. `parser::parse` in `src/parser/mod.rs`: `if`/`for`/`while` are recognized only when they start the input and are handed as raw text to `block.rs`. Everything else is tokenized (`tokenizer.rs`) and parsed by recursive descent: `parse_sequence` → `parse_and_or` → `parse_pipeline` → `parse_simple`. AST types are in `ast.rs`.
-5. `run_simple` in `src/executor/mod.rs`: for each arg, `expand_arithmetic` then `expand_vars` (`expand.rs`, which also does `$(…)`), then glob expansion (`src/glob.rs`), then alias, function, builtin, external.
+5. `run_simple` in `src/executor/simple.rs`: applies `NAME=value` words, expands the rest with `expand_word` (`src/executor/expand.rs`; `$((…))` in `expand/arithmetic.rs`, `$(…)` in `expand/command_subst.rs`), then runs alias, function, builtin, external.
 
 Separately, `Shell::load_rc` has its own line-based parser for multi-line functions in `~/.myshellrc`. Syntax changes that affect functions must keep it working.
 
@@ -27,7 +27,7 @@ Separately, `Shell::load_rc` has its own line-based parser for multi-line functi
 
 - The target is **POSIX sh compliance** (see `VISION.md`). Follow the POSIX Shell Command Language spec. Where bash and POSIX disagree, POSIX wins; bash-only extras come after POSIX. When you deviate from POSIX, say so.
 - `VISION.md` lists the missing syntax and the parser gaps; pick work from there when nothing more specific was asked.
-- Write tests first where possible: parser tests in `src/parser/tests.rs`, tokenizer tests in `src/parser/tokenizer/tests.rs`, block tests in `src/parser/block/tests.rs`, expansion tests in `src/executor/expand/tests.rs`. Assert `Err` for bad input. `is_incomplete` has no tests yet; add some when you change it.
+- Write tests first where possible: parser tests in `src/parser/tests.rs`, tokenizer tests in `src/parser/tokenizer/tests.rs`, block tests in `src/parser/block/tests.rs`, expansion tests in `src/executor/expand/tests.rs`. Assert `Err` for bad input. `is_incomplete` tests are in `src/shell/script/tests.rs`.
 - Run `cargo test parser::` and `cargo test expand::`, then `cargo test` and `cargo clippy`.
 
 Report the syntax now supported, any differences from bash, and the test results.

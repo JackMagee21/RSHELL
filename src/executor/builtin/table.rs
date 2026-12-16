@@ -1,10 +1,10 @@
-// src/executor/builtin/table.rs
-//
-// The single list of builtin commands. Dispatch, pipelines, `which`,
-// "did you mean?" suggestions, tab completion and `help` all read from
-// BUILTINS, so adding a builtin means adding one entry here.
+//! The single list of builtin commands. Dispatch, pipelines, `which`,
+//! "did you mean?" suggestions, tab completion and `help` all read from
+//! BUILTINS, so adding a builtin means adding one entry here.
 
-use super::{core, find, fs, grep, jobs, mini, pkg, test, text};
+use super::{
+    alias, find, fs, grep, help, jobs, ls, mini, nav, pkg, session, test, text, vars, xargs,
+};
 use crate::shell::Shell;
 
 /// Groups builtins into the topics shown by `help <topic>`.
@@ -47,6 +47,7 @@ impl Category {
         }
     }
 
+    /// Heading used for this category in `help`.
     pub fn title(self) -> &'static str {
         match self {
             Category::Nav => "Navigation",
@@ -86,6 +87,7 @@ impl Category {
     }
 }
 
+/// One builtin command: its names, help text and the function that runs it.
 pub struct Builtin {
     /// Every name the builtin answers to; the first is the main one.
     pub names: &'static [&'static str],
@@ -97,6 +99,7 @@ pub struct Builtin {
     pub run: fn(&mut Shell, &[String]) -> i32,
 }
 
+/// Every builtin. Add a builtin by adding an entry here; nothing else needs to change.
 pub static BUILTINS: &[Builtin] = &[
     // ── Navigation ────────────────────────────────────────────
     Builtin {
@@ -104,35 +107,35 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Nav,
         usage: "cd [dir]",
         summary: "Change directory (- for previous, ~ for home)",
-        run: core::builtin_cd,
+        run: nav::builtin_cd,
     },
     Builtin {
         names: &["pwd"],
         category: Category::Nav,
         usage: "pwd",
         summary: "Print working directory",
-        run: |sh, _| core::builtin_pwd(sh),
+        run: |sh, _| nav::builtin_pwd(sh),
     },
     Builtin {
         names: &["pushd"],
         category: Category::Nav,
         usage: "pushd [dir]",
         summary: "Push directory onto stack and cd",
-        run: core::builtin_pushd,
+        run: nav::builtin_pushd,
     },
     Builtin {
         names: &["popd"],
         category: Category::Nav,
         usage: "popd",
         summary: "Pop directory stack and cd back",
-        run: |sh, _| core::builtin_popd(sh),
+        run: |sh, _| nav::builtin_popd(sh),
     },
     Builtin {
         names: &["dirs"],
         category: Category::Nav,
         usage: "dirs",
         summary: "Show directory stack",
-        run: |sh, _| core::builtin_dirs(sh),
+        run: |sh, _| nav::builtin_dirs(sh),
     },
     // ── Files ─────────────────────────────────────────────────
     Builtin {
@@ -140,7 +143,7 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Files,
         usage: "ls [-la] [dir]",
         summary: "List directory contents",
-        run: |sh, a| fs::builtin_ls(sh, a),
+        run: |sh, a| ls::builtin_ls(sh, a),
     },
     Builtin {
         names: &["mkdir"],
@@ -254,14 +257,14 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Text,
         usage: "xargs CMD",
         summary: "Build and run commands from stdin",
-        run: |_, a| text::builtin_xargs(a),
+        run: |_, a| xargs::builtin_xargs(a),
     },
     Builtin {
         names: &["env"],
         category: Category::Text,
         usage: "env",
         summary: "Show all environment variables",
-        run: |_, a| text::builtin_env(a),
+        run: |_, a| vars::builtin_env(a),
     },
     // ── Shell ─────────────────────────────────────────────────
     Builtin {
@@ -269,63 +272,63 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Shell,
         usage: "echo [-n] [args]",
         summary: "Print text (-n no newline)",
-        run: |_, a| core::builtin_echo(a),
+        run: |_, a| text::builtin_echo(a),
     },
     Builtin {
         names: &["export", "set"],
         category: Category::Shell,
         usage: "export [VAR=VAL]",
         summary: "Set or show environment variables",
-        run: core::builtin_export,
+        run: vars::builtin_export,
     },
     Builtin {
         names: &["unset"],
         category: Category::Shell,
         usage: "unset VAR",
         summary: "Remove environment variable",
-        run: core::builtin_unset,
+        run: vars::builtin_unset,
     },
     Builtin {
         names: &["alias"],
         category: Category::Shell,
         usage: "alias [k=v]",
         summary: "Set or show aliases",
-        run: core::builtin_alias,
+        run: alias::builtin_alias,
     },
     Builtin {
         names: &["unalias"],
         category: Category::Shell,
         usage: "unalias NAME",
         summary: "Remove alias",
-        run: core::builtin_unalias,
+        run: alias::builtin_unalias,
     },
     Builtin {
         names: &["history"],
         category: Category::Shell,
         usage: "history",
         summary: "Show command history",
-        run: |sh, _| core::builtin_history(sh),
+        run: |sh, _| session::builtin_history(sh),
     },
     Builtin {
         names: &["source", "."],
         category: Category::Shell,
         usage: "source FILE",
         summary: "Execute commands from a file",
-        run: core::builtin_source,
+        run: session::builtin_source,
     },
     Builtin {
         names: &["functions"],
         category: Category::Shell,
         usage: "functions",
         summary: "List defined shell functions",
-        run: |sh, _| core::builtin_functions(sh),
+        run: |sh, _| alias::builtin_functions(sh),
     },
     Builtin {
         names: &["which"],
         category: Category::Shell,
         usage: "which CMD",
         summary: "Show path to a command",
-        run: |_, a| core::builtin_which(a),
+        run: |_, a| help::builtin_which(a),
     },
     Builtin {
         names: &["test", "["],
@@ -353,28 +356,28 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Shell,
         usage: "clear / cls",
         summary: "Clear the screen",
-        run: |_, _| core::builtin_clear(),
+        run: |_, _| session::builtin_clear(),
     },
     Builtin {
         names: &["sleep"],
         category: Category::Shell,
         usage: "sleep SECS",
         summary: "Wait for N seconds",
-        run: |_, a| core::builtin_sleep(a),
+        run: |_, a| session::builtin_sleep(a),
     },
     Builtin {
         names: &["help"],
         category: Category::Shell,
         usage: "help [topic]",
         summary: "Show this help",
-        run: |_, a| core::builtin_help_topic(a),
+        run: |_, a| help::builtin_help_topic(a),
     },
     Builtin {
         names: &["exit", "quit"],
         category: Category::Shell,
         usage: "exit [N]",
         summary: "Exit rshell with status N (default: last status)",
-        run: core::builtin_exit,
+        run: session::builtin_exit,
     },
     // ── Editor ────────────────────────────────────────────────
     Builtin {
@@ -442,6 +445,7 @@ pub fn lookup(name: &str) -> Option<&'static Builtin> {
     BUILTINS.iter().find(|b| b.names.contains(&name))
 }
 
+/// Whether `name` (or one of its aliases) is a builtin.
 pub fn is_builtin(name: &str) -> bool {
     lookup(name).is_some()
 }

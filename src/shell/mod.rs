@@ -1,55 +1,22 @@
-// src/shell/mod.rs
-//
-// Core shell state and lifecycle. Delegates to submodules:
-//
-//   prompt.rs   — build_prompt(), shorten_path(), get_git_branch()
-//   history.rs  — load_history(), save_history_line(), expand_history()
-//   persist.rs  — save_aliases(), save_functions()
-//   script.rs   — run_script(), split_commands(), is_incomplete()
+//! The shell's state (`Shell`: variables, aliases, functions, jobs, cwd) and `eval`,
+//! which runs one complete command. Everything else about the shell lives in:
+//! `script.rs` (multi-line text), `functions.rs`, `jobs.rs`, `rc.rs` (~/.myshellrc),
+//! `history.rs` and `prompt.rs`.
 
+mod functions;
 mod history;
-mod persist;
+mod jobs;
 mod prompt;
+mod rc;
 mod script;
 
+pub use functions::{parse_function_start, ShellFunction};
+pub use jobs::{Job, JobStatus};
 pub use script::is_incomplete;
 
 use anyhow::Result;
 use std::collections::HashMap;
 use std::path::PathBuf;
-
-// ── Types ─────────────────────────────────────────────────────────────────────
-
-#[derive(Clone)]
-pub struct Job {
-    pub id: usize,
-    pub pid: u32,
-    pub command: String,
-    pub status: JobStatus,
-}
-
-#[derive(Debug, Clone, PartialEq)]
-pub enum JobStatus {
-    Running,
-    Done,
-}
-
-impl std::fmt::Display for JobStatus {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            JobStatus::Running => write!(f, "Running"),
-            JobStatus::Done => write!(f, "Done"),
-        }
-    }
-}
-
-/// A user-defined shell function.
-#[derive(Debug, Clone)]
-pub struct ShellFunction {
-    pub body: Vec<String>,
-}
-
-// ── Shell struct ──────────────────────────────────────────────────────────────
 
 /// Cloned to run `$(…)` as a subshell.
 #[derive(Clone)]
@@ -75,11 +42,13 @@ pub struct Shell {
 }
 
 impl Shell {
+    /// Add `line` to the history list and append it to the history file.
     pub fn add_history(&mut self, line: String) {
         self.history.push(line.clone());
         self.save_history_line(&line);
     }
 
+    /// A shell for the current directory and process environment, with `~/.rshell/bin` first in PATH.
     pub fn new() -> Self {
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
         let env: HashMap<String, String> = std::env::vars().collect();
@@ -138,48 +107,6 @@ impl Shell {
         shell
     }
 
-    /// Check for finished background jobs and mark them Done.
-    pub fn reap_jobs(&mut self) {
-        let mut done = Vec::new();
-        for (id, job) in &self.jobs {
-            #[cfg(unix)]
-            {
-                let result =
-                    unsafe { libc::waitpid(job.pid as i32, std::ptr::null_mut(), libc::WNOHANG) };
-                if result > 0 {
-                    done.push(*id);
-                }
-            }
-            #[cfg(windows)]
-            {
-                let alive = std::process::Command::new("tasklist")
-                    .args(["/FI", &format!("PID eq {}", job.pid)])
-                    .output()
-                    .map(|o| String::from_utf8_lossy(&o.stdout).contains(&job.pid.to_string()))
-                    .unwrap_or(false);
-                if !alive {
-                    done.push(*id);
-                }
-            }
-        }
-        for id in done {
-            if let Some(job) = self.jobs.get_mut(&id) {
-                job.status = JobStatus::Done;
-            }
-        }
-    }
-
-    /// Load and execute ~/.myshellrc on startup.
-    pub fn load_rc(&mut self) -> Result<()> {
-        let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
-
-        if rc_path.exists() {
-            let content = std::fs::read_to_string(&rc_path)?;
-            self.run_script(&content, "~/.myshellrc");
-        }
-        Ok(())
-    }
-
     /// Parse and execute a single input string.
     pub fn eval(&mut self, input: &str) -> Result<()> {
         let input = input.trim();
@@ -194,70 +121,4 @@ impl Shell {
         let ast = crate::parser::parse(input)?;
         crate::executor::execute(self, ast)
     }
-
-    /// Store a function definition: `name() { cmd; cmd }` on one line, or
-    /// with its body over several lines.
-    fn parse_inline_function(&mut self, input: &str, name: String) -> Result<()> {
-        let open = match input.find('{') {
-            Some(i) => i,
-            None => {
-                self.functions.insert(name, ShellFunction { body: vec![] });
-                self.save_functions();
-                return Ok(());
-            }
-        };
-        let close = input.rfind('}').unwrap_or(input.len());
-        let body_str = &input[open + 1..close];
-        let body: Vec<String> = if body_str.contains('\n') {
-            // Multi-line body: keep each complete command (e.g. a whole
-            // if/fi block) together as one entry.
-            script::split_commands(body_str)
-                .0
-                .into_iter()
-                .map(|chunk| chunk.text.trim().to_string())
-                .collect()
-        } else {
-            body_str
-                .split(';')
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty())
-                .collect()
-        };
-        self.functions.insert(name, ShellFunction { body });
-        self.save_functions();
-        Ok(())
-    }
 }
-
-// ── Free functions ────────────────────────────────────────────────────────────
-
-/// Detect if a line starts a function definition, returning the function name.
-pub fn parse_function_start(line: &str) -> Option<String> {
-    let line = line.trim();
-
-    if let Some(rest) = line.strip_prefix("function ") {
-        let name = rest
-            .split(|c: char| c == '(' || c == '{' || c.is_whitespace())
-            .next()?
-            .trim()
-            .to_string();
-        if !name.is_empty() {
-            return Some(name);
-        }
-    }
-
-    if let Some(paren) = line.find("()") {
-        let name = line[..paren].trim().to_string();
-        if !name.is_empty()
-            && name.chars().all(|c| c.is_alphanumeric() || c == '_')
-            && line[paren + 2..].trim().starts_with('{')
-        {
-            return Some(name);
-        }
-    }
-
-    None
-}
-
-#[cfg(test)]
-mod tests;

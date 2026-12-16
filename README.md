@@ -244,49 +244,7 @@ Syntax highlighting is applied automatically for `.rs`, `.py`, `.js`, `.ts`, and
 
 ## Project Structure
 
-```
-src/
-├── main.rs                     # Entry point, REPL loop
-├── shell/
-│   ├── mod.rs                  # Shell state, eval(), load_rc()
-│   ├── prompt.rs               # Prompt building, git branch
-│   ├── history.rs              # History load/save/expansion
-│   └── persist.rs              # Alias and function persistence
-├── parser/
-│   ├── mod.rs                  # Parse entry point
-│   ├── ast.rs                  # Command AST types
-│   ├── tokenizer.rs            # Tokenizer
-│   └── block.rs                # if / for / while parsers
-├── executor/
-│   ├── mod.rs                  # Command dispatch
-│   ├── expand.rs               # Variable and arithmetic expansion
-│   ├── pipeline.rs             # Pipe execution
-│   └── builtin/
-│       ├── mod.rs              # Builtin dispatch table
-│       ├── core.rs             # cd, echo, alias, export, history ...
-│       ├── fs.rs               # ls, mkdir, rm, cp, mv, cat, touch ...
-│       ├── grep.rs             # grep
-│       ├── find.rs             # find
-│       ├── text.rs             # head, tail, wc, sort, uniq, xargs
-│       ├── jobs.rs             # jobs, fg, bg, kill
-│       ├── mini.rs             # Built-in text editor
-│       ├── test.rs             # test / [
-│       ├── util.rs             # Shared helpers
-│       └── pkg/                # Package manager
-│           ├── mod.rs
-│           ├── install.rs      # Download, extract, shim creation
-│           ├── registry.rs     # Registry fetch and caching
-│           ├── meta.rs         # Package metadata
-│           ├── paths.rs        # ~/.rshell path resolution
-│           └── progress.rs     # Download/install progress bars
-├── completion/
-│   └── mod.rs                  # Tab completion engine
-├── readline/
-│   └── mod.rs                  # Line editor (reedline wrapper)
-└── glob.rs                     # Glob expansion engine
-registry/
-└── registry.json               # Package registry
-```
+See [ARCHITECTURE.md](ARCHITECTURE.md) for how a command runs, where each part lives, and which file to edit for a given change.
 
 ---
 

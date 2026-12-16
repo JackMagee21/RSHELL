@@ -1,15 +1,5 @@
-/**
- * PATH: src/executor/builtin/pkg/install.rs
- *
- * This file impliments a installation engine of the package manager,
- * it handles the concrete mechanics of turning a package URL into:
- *
- * -> Downloaded bytes
- * -> Extracted files
- * -> Exectuable binaries
- * -> User-visible shims/symlinks
- *
- */
+//! Installing one package: download the archive, extract it, find its binaries, and create shims for them.
+
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
@@ -21,6 +11,7 @@ use crate::executor::builtin::pkg::{
 
 // ── Download ──────────────────────────────────────────────────────────────────
 
+/// Download `url` into memory, printing a progress bar.
 pub fn download(url: &str) -> anyhow::Result<Vec<u8>> {
     use std::io::Read;
 
@@ -50,6 +41,7 @@ pub fn download(url: &str) -> anyhow::Result<Vec<u8>> {
 
 // ── Extraction ────────────────────────────────────────────────────────────────
 
+/// Unpack a .zip, .tar.gz/.tgz or .tar.xz archive (chosen by `url`'s extension) into `dest`.
 pub fn extract(data: &[u8], url: &str, dest: &Path) -> anyhow::Result<()> {
     std::fs::create_dir_all(dest)?;
     if url.ends_with(".zip") {
@@ -126,6 +118,7 @@ fn unpack_tar_with_progress<R: std::io::Read>(
 
 // ── Shims ─────────────────────────────────────────────────────────────────────
 
+/// Make `~/.rshell/bin/<shim>` run the installed binary: a symlink on Unix, a .cmd wrapper on Windows.
 pub fn create_shim(install_dir: &Path, bin: &BinEntry) -> anyhow::Result<()> {
     let bin_dir = rshell_bin_dir();
     std::fs::create_dir_all(&bin_dir)?;

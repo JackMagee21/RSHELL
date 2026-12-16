@@ -1,22 +1,23 @@
-// src/executor/builtin/pkg/registry.rs
-//
-// Registry types, remote fetching with a 1-hour local cache,
-// and platform selection logic.
+//! Registry types, remote fetching with a 1-hour local cache,
+//! and platform selection logic.
 
 use crate::executor::builtin::pkg::paths::registry_cache_path;
 use std::collections::HashMap;
 
+/// The registry is read from `main` on GitHub, so local edits to registry.json only reach users once pushed.
 pub const REGISTRY_URL: &str =
     "https://raw.githubusercontent.com/JackMagee21/RSHELL/main/registry/registry.json";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+/// The whole registry file: every package by name.
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Registry {
     pub version: u32,
     pub packages: HashMap<String, Package>,
 }
 
+/// One package, with a download per OS (missing = not available there).
 #[derive(Debug, serde::Deserialize, serde::Serialize)]
 pub struct Package {
     pub description: String,
@@ -26,12 +27,14 @@ pub struct Package {
     pub macos: Option<PlatformPkg>,
 }
 
+/// The archive to download for one OS and the binaries inside it.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct PlatformPkg {
     pub url: String,
     pub bins: Vec<BinEntry>,
 }
 
+/// One binary: its `path` inside the archive and the `shim` name it is run by.
 #[derive(Debug, Clone, serde::Deserialize, serde::Serialize)]
 pub struct BinEntry {
     pub path: String,

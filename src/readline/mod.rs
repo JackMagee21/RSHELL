@@ -1,5 +1,4 @@
-// src/readline/mod.rs
-// Line editor with Ctrl+C, Ctrl+L, and tab completion
+//! Line editor with Ctrl+C, Ctrl+L, and tab completion
 
 use crate::completion;
 use reedline::{
@@ -11,6 +10,7 @@ use std::borrow::Cow;
 
 // ── Prompt ───────────────────────────────────────────────────────────────────
 
+/// The prompt text handed to reedline; continuation lines show `... `.
 pub struct MyPrompt {
     pub text: String,
 }
@@ -45,6 +45,7 @@ impl Prompt for MyPrompt {
 
 // ── Tab Completer ─────────────────────────────────────────────────────────────
 
+/// Tab completion: commands for the first word, file paths after it.
 pub struct ShellCompleter;
 
 impl Completer for ShellCompleter {
@@ -96,11 +97,13 @@ impl Completer for ShellCompleter {
 
 // ── Main readline struct ──────────────────────────────────────────────────────
 
+/// The line editor for the interactive prompt (reedline with history, completion and key bindings).
 pub struct ShellReadline {
     editor: Reedline,
 }
 
 impl ShellReadline {
+    /// Editor with history in `~/.myshell_history`, a completion menu on Tab, and Ctrl+L to clear.
     pub fn new() -> Self {
         let history_path = dirs::home_dir()
             .unwrap_or_default()
@@ -150,6 +153,7 @@ impl ShellReadline {
         ShellReadline { editor }
     }
 
+    /// Read one line. Ctrl+C and Ctrl+L give `Interrupted`, Ctrl+D gives `Eof`.
     pub fn readline(&mut self, prompt_text: &str) -> Result<String, ReadlineError> {
         let prompt = MyPrompt {
             text: prompt_text.to_string(),
@@ -180,6 +184,7 @@ pub fn clear_screen() {
     let _ = std::io::stdout().flush();
 }
 
+/// Why no line was read.
 #[derive(Debug)]
 pub enum ReadlineError {
     Interrupted,

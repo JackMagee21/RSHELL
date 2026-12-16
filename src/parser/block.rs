@@ -1,16 +1,14 @@
-// src/parser/block.rs
-//
-// Parsers for block-level control flow: if, for, while.
-// Also contains the shared helpers for extracting block bodies
-// (brace style { } and keyword style then...fi / do...done).
+//! Parsers for block-level control flow: if, for, while.
+//! Also contains the shared helpers for extracting block bodies
+//! (brace style { } and keyword style then...fi / do...done).
 
 use super::ast::Command;
 use anyhow::{bail, Result};
 
 // ── Control flow parsers ──────────────────────────────────────────────────────
 
-/// Parse: if <condition>; then <body> [else <else_body>] fi
-/// Or:    if <condition> { <body> } [else { <else_body> }]
+/// Parse: `if <condition>; then <body> [else <else_body>] fi`
+/// Or:    `if <condition> { <body> } [else { <else_body> }]`
 pub fn parse_if(input: &str) -> Result<Command> {
     let rest = input[2..].trim();
 
@@ -50,8 +48,8 @@ pub fn parse_if(input: &str) -> Result<Command> {
     })
 }
 
-/// Parse: for <var> in <items...>; do <body> done
-/// Or:    for <var> in <items...> { <body> }
+/// Parse: `for <var> in <items...>; do <body> done`
+/// Or:    `for <var> in <items...> { <body> }`
 pub fn parse_for(input: &str) -> Result<Command> {
     let rest = input[3..].trim();
 
@@ -99,7 +97,7 @@ pub fn parse_for(input: &str) -> Result<Command> {
     Ok(Command::For { var, items, body })
 }
 
-/// Parse: while <condition>; do <body> done
+/// Parse: `while <condition>; do <body> done`
 pub fn parse_while(input: &str) -> Result<Command> {
     let rest = input[5..].trim();
 

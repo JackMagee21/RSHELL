@@ -1,10 +1,8 @@
-// src/parser/mod.rs
-//
-// Entry point for the parser. Delegates to submodules:
-//
-//   ast.rs        — Command and Redirect enums
-//   tokenizer.rs  — raw text → Token list
-//   block.rs      — if / for / while parsers + block extraction helpers
+//! Entry point for the parser. Delegates to submodules:
+//!
+//!   ast.rs        — Command and Redirect enums
+//!   tokenizer.rs  — raw text → Token list
+//!   block.rs      — if / for / while parsers + block extraction helpers
 
 pub mod ast;
 mod block;

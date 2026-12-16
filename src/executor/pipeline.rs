@@ -1,8 +1,6 @@
-// src/executor/pipeline.rs
-//
-// Pipeline execution — runs a sequence of commands connected by pipes,
-// threading data between stages via either OS pipes (external commands)
-// or in-memory buffers (builtins).
+//! Pipelines (`a | b | c`): runs each stage and feeds its output to the next.
+//! External stages talk through OS pipes; a builtin stage gets the previous
+//! output as a temp file path appended to its arguments.
 
 use crate::parser::ast::{Command, Redirect};
 use crate::shell::Shell;
@@ -10,6 +8,7 @@ use anyhow::Result;
 use std::process::Stdio;
 
 use super::builtin;
+use super::capture::capture_stdout;
 use super::expand::expand_args;
 
 // ── Public API ────────────────────────────────────────────────────────────────
@@ -75,7 +74,7 @@ fn collect_stages(
         {
             let redirects = redirects
                 .into_iter()
-                .map(|r| super::expand_redirect(shell, r))
+                .map(|r| super::redirect::expand_redirect(shell, r))
                 .collect::<Result<_>>()?;
             stages.push((expand_args(shell, &args)?, redirects));
         }
@@ -85,7 +84,7 @@ fn collect_stages(
 
 // ── Builtin stage execution ───────────────────────────────────────────────────
 
-/// Capture a builtin's stdout into an in-memory Vec<u8>.
+/// Capture a builtin's stdout into an in-memory `Vec<u8>`.
 /// Uses OS pipes so no temp files are written for the capture itself.
 fn capture_builtin_output(shell: &mut Shell, args: &[String], input: Option<&[u8]>) -> Vec<u8> {
     // cat with no file args is a pure pass-through — no need to run anything
@@ -123,85 +122,6 @@ fn run_builtin_with_input(shell: &mut Shell, args: &[String], input: &[u8]) -> i
     new_args.push(tmp.to_string_lossy().to_string());
 
     builtin::run_builtin(shell, &new_args).unwrap_or(0)
-}
-
-/// Run `f` with stdout (fd 1 / the std output handle) redirected into a
-/// pipe and return everything written to it, by builtins and by child
-/// processes alike. A thread drains the pipe while `f` runs, so large
-/// output can't fill the pipe and deadlock.
-pub(super) fn capture_stdout(f: impl FnOnce()) -> Vec<u8> {
-    use std::io::{Read, Write};
-
-    #[cfg(unix)]
-    unsafe {
-        use std::os::unix::io::FromRawFd;
-
-        let mut fds = [0i32; 2];
-        if libc::pipe(fds.as_mut_ptr()) != 0 {
-            f();
-            return Vec::new();
-        }
-        let (read_fd, write_fd) = (fds[0], fds[1]);
-        let reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            std::fs::File::from_raw_fd(read_fd)
-                .read_to_end(&mut buf)
-                .ok();
-            buf
-        });
-
-        std::io::stdout().flush().ok();
-        let old_stdout = libc::dup(1);
-        libc::dup2(write_fd, 1);
-        libc::close(write_fd);
-
-        f();
-
-        std::io::stdout().flush().ok();
-        libc::dup2(old_stdout, 1); // closes the last write end, so the reader sees EOF
-        libc::close(old_stdout);
-        reader.join().unwrap_or_default()
-    }
-
-    #[cfg(windows)]
-    unsafe {
-        use std::os::windows::io::FromRawHandle;
-        use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
-        use windows_sys::Win32::Security::SECURITY_ATTRIBUTES;
-        use windows_sys::Win32::System::Console::{GetStdHandle, SetStdHandle, STD_OUTPUT_HANDLE};
-        use windows_sys::Win32::System::Pipes::CreatePipe;
-
-        let mut sa = SECURITY_ATTRIBUTES {
-            nLength: std::mem::size_of::<SECURITY_ATTRIBUTES>() as u32,
-            lpSecurityDescriptor: std::ptr::null_mut(),
-            bInheritHandle: 1,
-        };
-        let mut read_handle = INVALID_HANDLE_VALUE;
-        let mut write_handle = INVALID_HANDLE_VALUE;
-        if CreatePipe(&mut read_handle, &mut write_handle, &mut sa, 0) == 0 {
-            f();
-            return Vec::new();
-        }
-        let read_handle = read_handle as usize; // raw handles aren't Send
-        let reader = std::thread::spawn(move || {
-            let mut buf = Vec::new();
-            std::fs::File::from_raw_handle(read_handle as _)
-                .read_to_end(&mut buf)
-                .ok();
-            buf
-        });
-
-        std::io::stdout().flush().ok();
-        let old_stdout = GetStdHandle(STD_OUTPUT_HANDLE);
-        SetStdHandle(STD_OUTPUT_HANDLE, write_handle);
-
-        f();
-
-        std::io::stdout().flush().ok();
-        SetStdHandle(STD_OUTPUT_HANDLE, old_stdout);
-        CloseHandle(write_handle); // the reader sees EOF
-        reader.join().unwrap_or_default()
-    }
 }
 
 // ── External stage execution ──────────────────────────────────────────────────

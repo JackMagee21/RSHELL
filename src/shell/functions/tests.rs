@@ -1,4 +1,4 @@
-// Tests for src/shell/mod.rs
+// Tests for functions.rs
 use super::*;
 
 #[test]

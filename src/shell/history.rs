@@ -1,7 +1,5 @@
-// src/shell/history.rs
-//
-// History loading, saving, and expansion (!!, !n).
-// History is persisted to ~/.myshell_history across sessions.
+//! History loading, saving, and expansion (!!, !n).
+//! History is persisted to ~/.myshell_history across sessions.
 
 use super::Shell;
 

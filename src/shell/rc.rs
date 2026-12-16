@@ -1,11 +1,21 @@
-// src/shell/persist.rs
-//
-// Persists aliases and user-defined functions to ~/.myshellrc
-// so they survive across shell sessions.
+//! The rc file (~/.myshellrc): running it at startup, and writing aliases and
+//! functions back to it so they survive across sessions.
 
 use super::Shell;
+use anyhow::Result;
 
 impl Shell {
+    /// Load and execute ~/.myshellrc on startup.
+    pub fn load_rc(&mut self) -> Result<()> {
+        let rc_path = dirs::home_dir().unwrap_or_default().join(".myshellrc");
+
+        if rc_path.exists() {
+            let content = std::fs::read_to_string(&rc_path)?;
+            self.run_script(&content, "~/.myshellrc");
+        }
+        Ok(())
+    }
+
     /// Write all current aliases back to ~/.myshellrc.
     pub fn save_aliases(&self) {
         if !self.persist {

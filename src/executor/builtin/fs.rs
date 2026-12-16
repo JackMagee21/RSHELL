@@ -1,134 +1,6 @@
-// src/executor/builtin/fs.rs
-use super::util::{color_name, format_size, strip_ansi_len};
-use crate::shell::Shell;
+//! File operations: mkdir, rm, cp, mv, cat, touch, chmod, ln.
 
-fn normalise_str(s: &str) -> String {
-    let s = s.trim_start_matches("\\\\?\\");
-    s.replace('\\', "/")
-}
-
-fn normalise_cwd(p: &std::path::Path) -> std::path::PathBuf {
-    std::path::PathBuf::from(normalise_str(&p.display().to_string()))
-}
-
-pub fn builtin_ls(shell: &Shell, args: &[String]) -> i32 {
-    let mut show_hidden = false;
-    let mut long_format = false;
-    let mut targets: Vec<std::path::PathBuf> = Vec::new();
-
-    for arg in &args[1..] {
-        if arg.starts_with('-') {
-            for ch in arg.chars().skip(1) {
-                match ch {
-                    'a' | 'A' => show_hidden = true,
-                    'l' => long_format = true,
-                    _ => {}
-                }
-            }
-        } else {
-            let joined = shell.cwd.join(arg);
-            targets.push(std::path::PathBuf::from(normalise_str(
-                &joined.display().to_string(),
-            )));
-        }
-    }
-
-    if targets.is_empty() {
-        targets.push(normalise_cwd(&shell.cwd));
-    }
-
-    let mut code = 0;
-    for target in &targets {
-        if target.is_file() {
-            let name = target
-                .file_name()
-                .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or_else(|| target.display().to_string());
-            if long_format {
-                if let Ok(meta) = target.metadata() {
-                    println!(
-                        "-  {:>10}  {}",
-                        format_size(meta.len()),
-                        color_name(&name, false, target)
-                    );
-                }
-            } else {
-                println!("{}", color_name(&name, false, target));
-            }
-            continue;
-        }
-
-        let entries = match std::fs::read_dir(target) {
-            Ok(e) => e,
-            Err(e) => {
-                eprintln!("ls: {}: {}", target.display(), e);
-                code = 1;
-                continue;
-            }
-        };
-
-        let mut items: Vec<std::fs::DirEntry> = entries
-            .flatten()
-            .filter(|e| show_hidden || !e.file_name().to_string_lossy().starts_with('.'))
-            .collect();
-
-        items.sort_by(|a, b| {
-            let ad = a.file_type().map(|t| t.is_dir()).unwrap_or(false);
-            let bd = b.file_type().map(|t| t.is_dir()).unwrap_or(false);
-            match (ad, bd) {
-                (true, false) => std::cmp::Ordering::Less,
-                (false, true) => std::cmp::Ordering::Greater,
-                _ => a.file_name().cmp(&b.file_name()),
-            }
-        });
-
-        if long_format {
-            for item in &items {
-                let meta = match item.metadata() {
-                    Ok(m) => m,
-                    Err(_) => continue,
-                };
-                let name = item.file_name().to_string_lossy().to_string();
-                let is_dir = meta.is_dir();
-                println!(
-                    "{} {:>10}  {}",
-                    if is_dir { "d" } else { "-" },
-                    format_size(meta.len()),
-                    color_name(&name, is_dir, &item.path())
-                );
-            }
-            continue;
-        }
-
-        let names: Vec<String> = items
-            .iter()
-            .map(|item| {
-                let name = item.file_name().to_string_lossy().to_string();
-                let is_dir = item.file_type().map(|t| t.is_dir()).unwrap_or(false);
-                color_name(&name, is_dir, &item.path())
-            })
-            .collect();
-
-        let max_len = names.iter().map(|n| strip_ansi_len(n)).max().unwrap_or(0);
-        let col_width = (max_len + 2).max(16);
-        let cols = (80usize / col_width).max(1);
-
-        for (i, name) in names.iter().enumerate() {
-            let padding = col_width.saturating_sub(strip_ansi_len(name));
-            print!("{}{}", name, " ".repeat(padding));
-            if (i + 1) % cols == 0 {
-                println!();
-            }
-        }
-        // `% cols` rather than `is_multiple_of`, which needs Rust 1.90+
-        #[allow(clippy::manual_is_multiple_of)]
-        if !names.is_empty() && names.len() % cols != 0 {
-            println!();
-        }
-    }
-    code
-}
-
+/// `mkdir [-p] DIR`: Create directory.
 pub fn builtin_mkdir(args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: mkdir [-p] <dir>");
@@ -161,6 +33,7 @@ pub fn builtin_mkdir(args: &[String]) -> i32 {
     code
 }
 
+/// `rm [-rf] FILE`: Remove file or directory.
 pub fn builtin_rm(args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: rm [-rf] <file> [file2 ...]");
@@ -211,6 +84,7 @@ pub fn builtin_rm(args: &[String]) -> i32 {
     code
 }
 
+/// `cp [-r] SRC DEST`: Copy file or directory.
 pub fn builtin_cp(args: &[String]) -> i32 {
     if args.len() < 3 {
         eprintln!("usage: cp [-r] <source> <dest>");
@@ -262,6 +136,7 @@ pub fn builtin_cp(args: &[String]) -> i32 {
     code
 }
 
+/// `mv SRC DEST`: Move or rename file.
 pub fn builtin_mv(args: &[String]) -> i32 {
     if args.len() < 3 {
         eprintln!("usage: mv <source> <dest>");
@@ -289,6 +164,7 @@ pub fn builtin_mv(args: &[String]) -> i32 {
     code
 }
 
+/// `cat FILE`: Print file contents.
 pub fn builtin_cat(args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: cat <file> [file2 ...]");
@@ -307,6 +183,7 @@ pub fn builtin_cat(args: &[String]) -> i32 {
     code
 }
 
+/// `touch FILE`: Create or update file timestamp.
 pub fn builtin_touch(args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("usage: touch <file> [file2 ...]");
@@ -328,6 +205,7 @@ pub fn builtin_touch(args: &[String]) -> i32 {
     code
 }
 
+/// `chmod MODE FILE`: Change file permissions.
 pub fn builtin_chmod(_args: &[String]) -> i32 {
     #[cfg(windows)]
     {
@@ -430,6 +308,7 @@ fn parse_chmod_mode(mode_str: &str, current: u32) -> Option<u32> {
 #[cfg(test)]
 mod tests;
 
+/// `ln [-s] SRC DEST`: Create hard or symbolic link.
 pub fn builtin_ln(args: &[String]) -> i32 {
     let mut symbolic = false;
     let mut force = false;

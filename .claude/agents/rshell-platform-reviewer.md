@@ -12,8 +12,8 @@ Read `CLAUDE.md` first. Then find what changed with `git diff`, `git diff --stag
 
 1. **cfg coverage.** Every `#[cfg(unix)]` block needs a `#[cfg(windows)]` counterpart, or a reason why the feature doesn't apply there. Watch for code that compiles on one OS only (unused imports or variables under one cfg, `libc` used outside `cfg(unix)`, `windows_sys` used outside `cfg(windows)`).
 2. **Separators.** PATH must split on `;` on Windows and `:` elsewhere. Paths must use `std::path`, never string concatenation with `/`. Watch for `.exe` suffix handling on Windows when looking up commands.
-3. **Processes and fds.** Pipelines capture builtin stdout with `dup`/`dup2` (Unix) or `SetStdHandle` (Windows) in `src/executor/pipeline.rs`. Check that handles are restored on every path, including errors, and that write ends are closed so reads don't hang. Check that job control (`src/shell/mod.rs` `reap_jobs`, `builtin/jobs.rs`) has a working Windows path.
-4. **Terminal.** Raw mode must always be restored (crossterm), and ANSI output relies on `ENABLE_VIRTUAL_TERMINAL_PROCESSING` being set in `main.rs`.
+3. **Processes and fds.** Pipelines capture builtin stdout with `dup`/`dup2` (Unix) or `SetStdHandle` (Windows) in `src/executor/capture.rs`. Check that handles are restored on every path, including errors, and that write ends are closed so reads don't hang. Check that job control (`src/shell/jobs.rs` `reap_jobs`, `builtin/jobs.rs`) has a working Windows path.
+4. **Terminal.** Raw mode must always be restored (crossterm), and ANSI output relies on `ENABLE_VIRTUAL_TERMINAL_PROCESSING` being set in `platform.rs`.
 5. **Temp files and line endings.** Pipes use `rshell_pipe_<pid>.tmp` in the temp dir. Watch for `\r\n` input from Windows tools breaking text builtins (`sort`, `uniq`, `wc`, `grep`).
 6. **Package manager.** The registry has `windows`, `linux` and `macos` keys. On macOS, `platform_pkg` falls back to the `linux` entry, which is a Linux binary and won't run there. Check archive formats (`.zip` on Windows, `.tar.gz`/`.tar.xz` elsewhere) and shim creation on both platforms.
 

@@ -1,7 +1,5 @@
-// src/shell/prompt.rs
-//
-// Builds the prompt string shown before each input line.
-// Handles path shortening and git branch display.
+//! Builds the prompt string shown before each input line.
+//! Handles path shortening and git branch display.
 
 use super::Shell;
 

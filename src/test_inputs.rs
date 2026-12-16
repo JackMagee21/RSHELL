@@ -1,7 +1,7 @@
-// Test-only generator of awkward user input, for "never panics" sweeps.
-//
-// Every string up to a few tokens long from a set of tricky tokens, plus a
-// fixed pseudo-random sample of longer ones (same strings on every run).
+//! Test-only generator of awkward user input, for "never panics" sweeps.
+//!
+//! Every string up to a few tokens long from a set of tricky tokens, plus a
+//! fixed pseudo-random sample of longer ones (same strings on every run).
 
 /// Characters and fragments that stress quoting, nesting and operators.
 pub const SHELL_TOKENS: &[&str] = &[

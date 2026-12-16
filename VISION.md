@@ -38,7 +38,6 @@ Decided 2026-12-15 in an interview with the project owner. This is the reference
 ### Same-everywhere
 - ~~Builtin names are kept in five hand-maintained lists that already disagree.~~ Done: `BUILTINS` in `src/executor/builtin/table.rs` is now the one table.
 - Make sure builtins win over system commands, and add `command` and `type`.
-- `find_closest_command` in `util.rs` splits PATH on `:` even on Windows.
 - Builtin behaviour and flags should be the same on every OS, with tests that run on each.
 - On Windows, `reap_jobs` starts a `tasklist` process for every background job at every prompt.
 - Naming: `~/.myshellrc` and the `myshell:` error prefixes should become `rshell` (move existing rc files over automatically).

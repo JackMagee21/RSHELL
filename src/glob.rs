@@ -1,8 +1,8 @@
-// src/glob.rs
-// Glob pattern matching for single names: * ? [abc] [a-z] [!abc].
-// Used by `find -name`. Word expansion globs paths with the `glob` crate
-// (see executor/expand.rs).
+//! Glob pattern matching for single names: `*` `?` `[abc]` `[a-z]` `[!abc]`.
+//! Used by `find -name`. Word expansion globs paths with the `glob` crate
+//! (see executor/expand.rs).
 
+/// Whether the whole of `name` matches the glob `pattern`.
 pub fn matches_pattern(name: &str, pattern: &str) -> bool {
     match_glob(name.as_bytes(), pattern.as_bytes())
 }

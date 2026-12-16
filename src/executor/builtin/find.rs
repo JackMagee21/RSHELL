@@ -1,6 +1,6 @@
-// src/executor/builtin/find.rs
-// Basic find command: find [dir] [-name pattern] [-type f/d] [-maxdepth N]
+//! Basic find command: `find [dir] [-name pattern] [-type f/d] [-maxdepth N]`.
 
+/// `find [DIR] [-name PAT]`: Search for files by name.
 pub fn builtin_find(args: &[String]) -> i32 {
     let mut start_dir = ".".to_string();
     let mut name_pat: Option<String> = None;

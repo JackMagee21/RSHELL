@@ -1,8 +1,7 @@
-// src/parser/ast.rs
+//! The parsed form of a command line (the AST) that the parser builds and the executor runs.
 
-// When compling, it doesnt construct these variants,
-// so it thinks they are unused. But they are needed for the parser to construct the AST,
-// so we need to keep them around, hense the #[allow(dead_code)].
+// Some variants are only built in certain configurations, so rustc sees them as unused.
+/// A parsed command: a simple command, or commands joined by `|`, `&&`, `||`, `;`, or an if/for/while block.
 #[allow(dead_code)]
 #[derive(Debug, Clone)]
 pub enum Command {
@@ -41,6 +40,7 @@ pub enum Command {
     },
 }
 
+/// One redirect on a command, with its raw (unexpanded) target.
 #[derive(Debug, Clone)]
 pub enum Redirect {
     StdoutTo(String),

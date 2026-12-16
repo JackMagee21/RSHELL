@@ -1,58 +1,6 @@
-// src/executor/builtin/util.rs
+//! "command not found" errors, with a "did you mean?" suggestion from builtins and PATH.
 
-pub fn strip_ansi_len(s: &str) -> usize {
-    let mut len = 0;
-    let mut in_escape = false;
-    for ch in s.chars() {
-        if ch == '\x1b' {
-            in_escape = true;
-        } else if in_escape && ch.is_ascii_alphabetic() {
-            in_escape = false;
-        } else if !in_escape {
-            len += 1;
-        }
-    }
-    len
-}
-
-pub fn format_size(size: u64) -> String {
-    if size >= 1_073_741_824 {
-        format!("{:.1}G", size as f64 / 1_073_741_824.0)
-    } else if size >= 1_048_576 {
-        format!("{:.1}M", size as f64 / 1_048_576.0)
-    } else if size >= 1024 {
-        format!("{:.1}K", size as f64 / 1024.0)
-    } else {
-        format!("{}B", size)
-    }
-}
-
-pub fn color_name(name: &str, is_dir: bool, path: &std::path::Path) -> String {
-    if is_dir {
-        format!("\x1b[34m{}/\x1b[0m", name)
-    } else if is_executable(path) {
-        format!("\x1b[32m{}\x1b[0m", name)
-    } else {
-        name.to_string()
-    }
-}
-
-pub fn is_executable(path: &std::path::Path) -> bool {
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::metadata(path)
-            .map(|m| m.permissions().mode() & 0o111 != 0)
-            .unwrap_or(false)
-    }
-    #[cfg(windows)]
-    {
-        path.extension()
-            .map(|e| matches!(e.to_str(), Some("exe") | Some("bat") | Some("cmd")))
-            .unwrap_or(false)
-    }
-}
-
+/// Print "command not found" for `cmd`, plus the closest builtin or PATH name if one is within 3 edits.
 pub fn command_not_found(cmd: &str) {
     eprintln!("\x1b[31mmyshell: command not found: {}\x1b[0m", cmd);
     if let Some(s) = find_closest_command(cmd) {
