@@ -1,0 +1,120 @@
+use super::*;
+
+fn texts(text: &str) -> Vec<String> {
+    split_commands(text).0.into_iter().map(|c| c.text).collect()
+}
+
+#[test]
+fn one_command_per_line() {
+    assert_eq!(texts("echo a\necho b\n"), vec!["echo a", "echo b"]);
+}
+
+#[test]
+fn skips_blank_lines_comments_and_shebang() {
+    let (chunks, open) = split_commands("#!/usr/bin/env rSHELL\n\n# note\necho hi\n");
+    assert_eq!(open, None);
+    assert_eq!(
+        chunks,
+        vec![Chunk {
+            line: 4,
+            text: "echo hi".into()
+        }]
+    );
+}
+
+#[test]
+fn keeps_blocks_together_with_start_line() {
+    let (chunks, _) = split_commands("echo start\nif true; then\n  echo yes\nfi\necho end");
+    assert_eq!(chunks.len(), 3);
+    assert_eq!(chunks[1].line, 2);
+    assert_eq!(chunks[1].text, "if true; then\n  echo yes\nfi");
+    assert_eq!(chunks[2].line, 5);
+}
+
+#[test]
+fn keeps_multi_line_functions_together() {
+    assert_eq!(
+        texts("greet() {\n  echo hi\n}\ngreet"),
+        vec!["greet() {\n  echo hi\n}", "greet"]
+    );
+}
+
+#[test]
+fn comment_lines_inside_blocks_are_dropped() {
+    assert_eq!(
+        texts("for x in a b; do\n  # say it\n  echo $x\ndone"),
+        vec!["for x in a b; do\n  echo $x\ndone"]
+    );
+}
+
+#[test]
+fn backslash_newline_joins_lines() {
+    assert_eq!(texts("echo one \\\n  two"), vec!["echo one   two"]);
+}
+
+#[test]
+fn escaped_backslash_at_end_is_not_a_continuation() {
+    assert_eq!(texts("echo a\\\\\necho b"), vec!["echo a\\\\", "echo b"]);
+}
+
+#[test]
+fn quoted_text_keeps_its_newlines_and_hashes() {
+    assert_eq!(
+        texts("echo 'a\n# not a comment\nb'"),
+        vec!["echo 'a\n# not a comment\nb'"]
+    );
+}
+
+#[test]
+fn trailing_pipe_continues_on_next_line() {
+    assert_eq!(texts("ls |\n  sort"), vec!["ls |\n  sort"]);
+}
+
+// ── Failure cases
+
+#[test]
+fn unterminated_block_is_reported_with_its_start_line() {
+    let (chunks, open) = split_commands("echo ok\nif true; then\n  echo never");
+    assert_eq!(chunks.len(), 1);
+    assert_eq!(open, Some(2));
+}
+
+#[test]
+fn unterminated_quote_is_reported() {
+    let (_, open) = split_commands("echo 'oops\necho more");
+    assert_eq!(open, Some(1));
+}
+
+#[test]
+fn empty_text_has_no_commands() {
+    assert_eq!(split_commands(""), (vec![], None));
+    assert_eq!(split_commands("\n# only a comment\n"), (vec![], None));
+}
+
+#[test]
+fn non_ascii_text_does_not_panic() {
+    assert!(!is_incomplete("echo héllo wörld"));
+    assert_eq!(texts("echo héllo \\\nwörld"), vec!["echo héllo wörld"]);
+    assert!(is_incomplete("for x in é ü; do"));
+}
+
+#[test]
+fn trailing_comments_are_ignored() {
+    assert_eq!(
+        texts("export EDITOR=vim  # user's editor\necho one # do it\necho two"),
+        vec![
+            "export EDITOR=vim  # user's editor",
+            "echo one # do it",
+            "echo two"
+        ]
+    );
+    // `$#` is not a comment, so the quote after it still counts as open
+    assert!(is_incomplete("echo $# 'open"));
+    assert!(is_incomplete("echo \"# not a comment"));
+}
+
+#[test]
+fn quoted_lines_keep_trailing_spaces() {
+    assert_eq!(texts("echo 'a   \nb'"), vec!["echo 'a   \nb'"]);
+    assert_eq!(texts("echo a\r\necho b\r\n"), vec!["echo a", "echo b"]);
+}

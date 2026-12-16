@@ -15,6 +15,7 @@ fn mk_shell(history: Vec<&str>) -> Shell {
         jobs: HashMap::new(),
         dir_stack: Vec::new(),
         exit_on_error: false,
+        persist: false,
     }
 }
 

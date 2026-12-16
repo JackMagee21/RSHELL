@@ -160,6 +160,22 @@ pub fn builtin_history(shell: &Shell) -> i32 {
     0
 }
 
+/// `exit [N]`: exit with status N, or the last command's status.
+pub fn builtin_exit(shell: &mut Shell, args: &[String]) -> i32 {
+    let code = match args.get(1) {
+        None => shell.last_exit_code,
+        Some(n) => match n.parse::<i64>() {
+            // Like other shells, only the low 8 bits reach the parent.
+            Ok(n) => (n & 0xff) as i32,
+            Err(_) => {
+                eprintln!("exit: {n}: numeric argument required");
+                2
+            }
+        },
+    };
+    std::process::exit(code)
+}
+
 pub fn builtin_source(shell: &mut Shell, args: &[String]) -> i32 {
     if args.len() < 2 {
         eprintln!("source: filename required");
@@ -167,18 +183,7 @@ pub fn builtin_source(shell: &mut Shell, args: &[String]) -> i32 {
     }
     let path = shell.cwd.join(&args[1]);
     match std::fs::read_to_string(&path) {
-        Ok(content) => {
-            for line in content.lines() {
-                let line = line.trim();
-                if line.is_empty() || line.starts_with('#') {
-                    continue;
-                }
-                if let Err(e) = shell.eval(line) {
-                    eprintln!("source: {e}");
-                }
-            }
-            0
-        }
+        Ok(content) => shell.run_script(&content, &args[1]),
         Err(e) => {
             eprintln!("source: {}: {e}", args[1]);
             1

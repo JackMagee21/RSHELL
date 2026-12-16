@@ -24,7 +24,7 @@ Decided 2026-12-15 in an interview with the project owner. This is the reference
 ## Gaps between today and 1.0
 
 ### Core shell / POSIX
-- **No script mode.** `main.rs` ignores its command-line arguments. Needed: `rSHELL script.sh args…`, `rSHELL -c '…'`, reading commands from stdin, `#!` support, `$0`/`$#`/`$@`/`$*`.
+- ~~No script mode.~~ Done: `rSHELL script.sh args…`, `-c`, `-s`/piped stdin, `-i`, `--help`/`--version`, and `#!` support. Left for the POSIX milestone: positional parameters stop at `$9` (`$#`/`$@` only count those), and `shift` doesn't exist yet.
 - **`$(…)` runs through the system `sh` / `cmd`**, so it behaves differently on each OS and can't see RShell builtins, aliases or functions. It must run inside RShell.
 - Missing POSIX syntax: `case`, `until`, here-documents, `elif`, `break`/`continue`, `return`, `local` (not POSIX, but needed by real scripts), `$?`, `${var:-default}` and other parameter expansions, field splitting with `IFS`, backtick substitution, subshells `( … )`, `{ …; }` groups, `trap`, `set -eux`, `shift`, `read`, `printf`, `exec`, `eval`, `:`.
 - Parser gaps: unterminated quotes are accepted, `if`/`for`/`while` are only recognised at the start of input, function bodies are stored as raw lines and split on `;` without respecting quotes, and arithmetic is expanded before quotes are resolved.

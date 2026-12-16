@@ -372,9 +372,9 @@ pub static BUILTINS: &[Builtin] = &[
     Builtin {
         names: &["exit", "quit"],
         category: Category::Shell,
-        usage: "exit",
-        summary: "Exit rshell",
-        run: |sh, _| std::process::exit(sh.last_exit_code),
+        usage: "exit [N]",
+        summary: "Exit rshell with status N (default: last status)",
+        run: core::builtin_exit,
     },
     // ── Editor ────────────────────────────────────────────────
     Builtin {
