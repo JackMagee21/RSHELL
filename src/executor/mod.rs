@@ -16,8 +16,7 @@ use anyhow::Result;
 use std::fs::OpenOptions;
 use std::process::{Command as Proc, Stdio};
 
-// Re-export the expand functions that other modules need
-pub use expand::{expand_arithmetic, expand_vars};
+pub use expand::{expand_args, expand_word_single};
 
 // ── Public API ────────────────────────────────────────────────────────────────
 
@@ -29,7 +28,19 @@ pub fn execute(shell: &mut Shell, cmd: Command) -> Result<()> {
 
 // ── Command dispatch ──────────────────────────────────────────────────────────
 
+/// Run a command and record its status in `$?`, so the next command in a
+/// `;`, `&&` or `||` list sees it.
 pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
+    // `exit` in a subshell: run nothing more until $(…) returns.
+    if let Some(code) = shell.exit_requested {
+        return Ok(code);
+    }
+    let code = run_node(shell, cmd)?;
+    shell.last_exit_code = code;
+    Ok(code)
+}
+
+fn run_node(shell: &mut Shell, cmd: Command) -> Result<i32> {
     match cmd {
         Command::Simple {
             args,
@@ -79,14 +90,7 @@ pub fn run(shell: &mut Shell, cmd: Command) -> Result<i32> {
 
         Command::For { var, items, body } => {
             let mut last_code = 0;
-            // Expand vars then globs in each item, flattening glob matches
-            let expanded_items: Vec<String> = items
-                .iter()
-                .flat_map(|item| {
-                    let item = expand_vars(shell, item);
-                    crate::glob::expand(&item)
-                })
-                .collect();
+            let expanded_items = expand_args(shell, &items)?;
             for item in expanded_items {
                 shell.env.insert(var.clone(), item.clone());
                 unsafe {
@@ -211,21 +215,101 @@ fn restore_positional_args(shell: &mut Shell, saved: Vec<(String, Option<String>
 
 fn run_simple(
     shell: &mut Shell,
+    words: Vec<String>,
+    redirects: Vec<Redirect>,
+    background: bool,
+) -> Result<i32> {
+    // Leading NAME=value words are assignments (POSIX 2.9.1). The command's
+    // own words are expanded first; assignments then happen left to right,
+    // so `a=1 b=$a` sees the new a.
+    let n_assign = words.iter().take_while(|w| assignment(w).is_some()).count();
+    expand::take_subst_status();
+    let args = expand_args(shell, &words[n_assign..])?;
+    let redirects = expand_redirects(shell, redirects)?;
+
+    let mut saved = Vec::new();
+    let mut result = Ok(());
+    for word in &words[..n_assign] {
+        let (name, raw_value) = assignment(word).unwrap();
+        match expand_word_single(shell, raw_value) {
+            Ok(value) => {
+                saved.push((name.to_string(), shell.env.get(name).cloned()));
+                set_var(shell, name, Some(value));
+            }
+            Err(e) => {
+                result = Err(e);
+                break;
+            }
+        }
+    }
+
+    if args.is_empty() {
+        // `x=1` on its own: the variables stay set. Its status is that of
+        // the last $(…) in it, so `x=$(cmd) || …` works.
+        result?;
+        return Ok(expand::take_subst_status().unwrap_or(0));
+    }
+
+    // `x=1 cmd`: the variables apply to this command only.
+    let code = result.and_then(|_| run_command(shell, args, redirects, background));
+    for (name, old) in saved.into_iter().rev() {
+        set_var(shell, &name, old);
+    }
+    code
+}
+
+/// `NAME=value` → (NAME, raw value), if `word` is an assignment.
+fn assignment(word: &str) -> Option<(&str, &str)> {
+    let (name, value) = word.split_once('=')?;
+    let mut chars = name.chars();
+    let first = chars.next()?;
+    let valid = (first.is_ascii_alphabetic() || first == '_')
+        && chars.all(|c| c.is_ascii_alphanumeric() || c == '_');
+    valid.then_some((name, value))
+}
+
+/// Set (or with `None`, unset) a variable in the shell and the process
+/// environment, which is where children and lookups find it.
+/// shortcut: every variable is exported; add unexported shell variables with `export` semantics in the POSIX milestone.
+fn set_var(shell: &mut Shell, name: &str, value: Option<String>) {
+    match value {
+        Some(v) => {
+            unsafe { std::env::set_var(name, &v) };
+            shell.env.insert(name.to_string(), v);
+        }
+        None => {
+            unsafe { std::env::remove_var(name) };
+            shell.env.remove(name);
+        }
+    }
+}
+
+fn expand_redirects(shell: &Shell, redirects: Vec<Redirect>) -> Result<Vec<Redirect>> {
+    redirects
+        .into_iter()
+        .map(|r| expand_redirect(shell, r))
+        .collect()
+}
+
+/// Expand a redirect's target filename.
+fn expand_redirect(shell: &Shell, r: Redirect) -> Result<Redirect> {
+    let file = |f: &str| expand_word_single(shell, f);
+    Ok(match r {
+        Redirect::StdoutTo(f) => Redirect::StdoutTo(file(&f)?),
+        Redirect::StdoutAppend(f) => Redirect::StdoutAppend(file(&f)?),
+        Redirect::StdinFrom(f) => Redirect::StdinFrom(file(&f)?),
+        Redirect::StderrTo(f) => Redirect::StderrTo(file(&f)?),
+        Redirect::StderrToStdout => Redirect::StderrToStdout,
+    })
+}
+
+/// Run an already-expanded command: alias, function, builtin or program.
+fn run_command(
+    shell: &mut Shell,
     mut args: Vec<String>,
     redirects: Vec<Redirect>,
     background: bool,
 ) -> Result<i32> {
-    if args.is_empty() {
-        return Ok(0);
-    }
-
-    // Expand variables and arithmetic in all arguments
-    for arg in &mut args {
-        *arg = expand_arithmetic(shell, arg);
-        *arg = expand_vars(shell, arg);
-    }
-    args = crate::glob::expand_args(args);
-
     // Special case: echo with redirects bypasses the normal builtin path
     if args[0] == "echo" && !redirects.is_empty() {
         return run_echo_redirect(&args, &redirects);

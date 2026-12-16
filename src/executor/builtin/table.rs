@@ -332,7 +332,7 @@ pub static BUILTINS: &[Builtin] = &[
         category: Category::Shell,
         usage: "test EXPR / [ EXPR ]",
         summary: "Evaluate a condition (-f, -d, -z, -eq ...)",
-        run: |sh, a| test::builtin_test(sh, a),
+        run: |_, a| test::builtin_test(a),
     },
     Builtin {
         names: &["true"],

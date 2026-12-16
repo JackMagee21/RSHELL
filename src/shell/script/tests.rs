@@ -70,6 +70,17 @@ fn trailing_pipe_continues_on_next_line() {
     assert_eq!(texts("ls |\n  sort"), vec!["ls |\n  sort"]);
 }
 
+#[test]
+fn multi_line_substitutions_stay_together() {
+    assert_eq!(
+        texts("x=$(echo a\necho b)\necho $x"),
+        vec!["x=$(echo a\necho b)", "echo $x"]
+    );
+    assert_eq!(texts("x=`echo a\necho b`"), vec!["x=`echo a\necho b`"]);
+    assert!(!is_incomplete("echo $((1 + (2 * 3)))"));
+    assert!(!is_incomplete("echo \"$(echo \")\")\""));
+}
+
 // ── Failure cases
 
 #[test]

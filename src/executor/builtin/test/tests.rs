@@ -1,28 +1,8 @@
 // Tests for src/executor/builtin/test.rs
 use super::*;
-use std::collections::HashMap;
-use std::path::PathBuf;
-
-fn mk_shell() -> Shell {
-    Shell {
-        env: HashMap::new(),
-        cwd: PathBuf::from("."),
-        prev_dir: None,
-        history: Vec::new(),
-        aliases: HashMap::new(),
-        functions: HashMap::new(),
-        last_exit_code: 0,
-        jobs: HashMap::new(),
-        dir_stack: Vec::new(),
-        exit_on_error: false,
-        persist: false,
-    }
-}
-
 fn run(args: &[&str]) -> i32 {
-    let shell = mk_shell();
     let args: Vec<String> = args.iter().map(|s| s.to_string()).collect();
-    builtin_test(&shell, &args)
+    builtin_test(&args)
 }
 
 #[test]
@@ -97,14 +77,10 @@ fn file_and_directory_checks_use_real_filesystem() {
 }
 
 #[test]
-fn expands_variables_and_arithmetic_in_operands() {
-    let mut shell = mk_shell();
-    shell.env.insert("N".to_string(), "5".to_string());
-    let args: Vec<String> = ["test", "$N", "-eq", "$((2+3))"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    assert_eq!(builtin_test(&shell, &args), 0);
+fn does_not_expand_its_arguments_again() {
+    // The shell already expanded them; a literal `$N` must stay literal.
+    assert_eq!(run(&["test", "$N", "=", "$N"]), 0);
+    assert_eq!(run(&["test", "$N", "=", "5"]), 1);
 }
 
 // ── Failure cases ─────────────────────────────────────────────────────────────

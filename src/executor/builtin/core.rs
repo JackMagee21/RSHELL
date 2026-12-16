@@ -173,6 +173,11 @@ pub fn builtin_exit(shell: &mut Shell, args: &[String]) -> i32 {
             }
         },
     };
+    if shell.subshell {
+        // Inside $(…): end the subshell only; execution unwinds from here.
+        shell.exit_requested = Some(code);
+        return code;
+    }
     std::process::exit(code)
 }
 

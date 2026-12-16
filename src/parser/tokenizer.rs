@@ -1,7 +1,8 @@
 // src/parser/tokenizer.rs
 //
-// Converts a raw input string into a flat list of tokens.
-// Handles quoting, escapes, redirects, operators, tilde expansion, and globs.
+// Converts a raw input string into a flat list of tokens. Words keep their
+// raw text (quotes included); expansion and quote removal happen at run
+// time in executor::expand, as POSIX specifies.
 
 use anyhow::Result;
 
@@ -28,39 +29,6 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
         match c {
             ' ' | '\t' | '\n' | '\r' => {
                 chars.next();
-            }
-
-            '\'' => {
-                chars.next();
-                let mut word = String::new();
-                while let Some(&ch) = chars.peek() {
-                    chars.next();
-                    if ch == '\'' {
-                        break;
-                    }
-                    word.push(ch);
-                }
-                tokens.push(Token::Word(word));
-            }
-
-            '"' => {
-                chars.next();
-                let mut word = String::new();
-                while let Some(&ch) = chars.peek() {
-                    chars.next();
-                    if ch == '"' {
-                        break;
-                    }
-                    if ch == '\\' {
-                        if let Some(&next) = chars.peek() {
-                            chars.next();
-                            word.push(next);
-                        }
-                    } else {
-                        word.push(ch);
-                    }
-                }
-                tokens.push(Token::Word(word));
             }
 
             '|' => {
@@ -103,99 +71,115 @@ pub fn tokenize(input: &str) -> Result<Vec<Token>> {
                 tokens.push(Token::RedirectIn);
             }
 
-            '2' => {
+            '2' if chars.clone().nth(1) == Some('>') => {
                 let s: String = chars.clone().take(4).collect();
-                if s.starts_with("2>&1") {
-                    for _ in 0..4 {
-                        chars.next();
-                    }
-                    tokens.push(Token::RedirectErrOut);
-                } else if s.starts_with("2>") {
+                let len = if s == "2>&1" { 4 } else { 2 };
+                for _ in 0..len {
                     chars.next();
-                    chars.next();
-                    tokens.push(Token::RedirectErr);
-                } else {
-                    let word = read_word(&mut chars);
-                    tokens.push(Token::Word(word));
                 }
+                tokens.push(if len == 4 {
+                    Token::RedirectErrOut
+                } else {
+                    Token::RedirectErr
+                });
             }
 
-            '#' => break, // rest of line is a comment
+            // A '#' starting a word comments out the rest of the line.
+            '#' => while chars.next_if(|&c| c != '\n').is_some() {},
 
-            '\\' => {
+            // backslash-newline between words = line continuation
+            '\\' if chars.clone().nth(1) == Some('\n') => {
                 chars.next();
-                // backslash-newline = line continuation, skip both
-                if chars.peek() == Some(&'\n') {
-                    chars.next();
-                }
+                chars.next();
             }
 
-            _ => {
-                let word = read_word(&mut chars);
-
-                // Expand leading tilde
-                let word = if word.starts_with('~') {
-                    let home = dirs::home_dir()
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_else(|| "~".to_string());
-                    word.replacen('~', &home, 1)
-                } else {
-                    word
-                };
-
-                // Expand globs inline
-                if word.contains('*') || word.contains('?') {
-                    for w in expand_glob(&word) {
-                        tokens.push(Token::Word(w));
-                    }
-                } else {
-                    tokens.push(Token::Word(word));
-                }
-            }
+            _ => tokens.push(Token::Word(read_word(&mut chars)?)),
         }
     }
 
     Ok(tokens)
 }
 
-/// Read a plain (unquoted) word, stopping at shell metacharacters.
-pub fn read_word(chars: &mut std::iter::Peekable<std::str::Chars>) -> String {
+/// Read one word up to the next unquoted metacharacter, keeping its raw
+/// text: quotes, backslashes, `$(…)`, `${…}` and backticks are left in for
+/// the expansion step (`executor::expand`) to interpret.
+pub fn read_word(chars: &mut std::iter::Peekable<std::str::Chars>) -> Result<String> {
     let mut word = String::new();
     while let Some(&c) = chars.peek() {
-        if matches!(
-            c,
-            ' ' | '\t' | '\n' | '\r' | '|' | '&' | ';' | '>' | '<' | '"' | '\''
-        ) {
+        if matches!(c, ' ' | '\t' | '\n' | '\r' | '|' | '&' | ';' | '>' | '<') {
             break;
         }
         chars.next();
-        if c == '\\' {
-            if let Some(&next) = chars.peek() {
-                chars.next();
-                word.push(next);
+        word.push(c);
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    word.push(next);
+                }
             }
-        } else {
-            word.push(c);
+            '\'' => read_until(chars, &mut word, '\'')?,
+            '"' => read_until(chars, &mut word, '"')?,
+            '`' => read_until(chars, &mut word, '`')?,
+            '$' if chars.peek() == Some(&'(') => {
+                word.push(chars.next().unwrap());
+                read_until(chars, &mut word, ')')?;
+            }
+            '$' if chars.peek() == Some(&'{') => {
+                word.push(chars.next().unwrap());
+                read_until(chars, &mut word, '}')?;
+            }
+            _ => {}
         }
     }
-    word
+    Ok(word)
 }
 
-fn expand_glob(pattern: &str) -> Vec<String> {
-    match glob::glob(pattern) {
-        Ok(paths) => {
-            let results: Vec<String> = paths
-                .filter_map(|p| p.ok())
-                .map(|p| p.display().to_string())
-                .collect();
-            if results.is_empty() {
-                vec![pattern.to_string()]
-            } else {
-                results
-            }
+/// Copy characters into `word` up to and including the `close` that ends
+/// the quote or substitution just opened, honouring nesting and quotes
+/// inside it. Errors if the input ends first.
+fn read_until(
+    chars: &mut std::iter::Peekable<std::str::Chars>,
+    word: &mut String,
+    close: char,
+) -> Result<()> {
+    let literal = close == '\''; // nothing is special inside single quotes
+    while let Some(c) = chars.next() {
+        word.push(c);
+        if c == close {
+            return Ok(());
         }
-        Err(_) => vec![pattern.to_string()],
+        if literal {
+            continue;
+        }
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    word.push(next);
+                }
+            }
+            '\'' if close == ')' || close == '}' => read_until(chars, word, '\'')?,
+            '"' if close != '"' => read_until(chars, word, '"')?,
+            '`' if close != '`' => read_until(chars, word, '`')?,
+            '(' if close == ')' => read_until(chars, word, ')')?,
+            '$' if chars.peek() == Some(&'(') => {
+                word.push(chars.next().unwrap());
+                read_until(chars, word, ')')?;
+            }
+            '$' if chars.peek() == Some(&'{') => {
+                word.push(chars.next().unwrap());
+                read_until(chars, word, '}')?;
+            }
+            _ => {}
+        }
     }
+    let what = match close {
+        '\'' => "single quote",
+        '"' => "double quote",
+        '`' => "backquote",
+        ')' => "$(",
+        _ => "${",
+    };
+    anyhow::bail!("unterminated {what}")
 }
 
 #[cfg(test)]

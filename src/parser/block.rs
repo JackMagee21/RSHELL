@@ -73,7 +73,11 @@ pub fn parse_for(input: &str) -> Result<Command> {
         let body_and_done = rest[do_pos + 2..].trim();
         let (body, _) = extract_block_done(body_and_done)?;
         (items.to_string(), body)
-    } else if let Some(brace_pos) = rest.find('{') {
+    } else if let Some((brace_pos, _)) = rest
+        .char_indices()
+        // the `{` that opens the body, not one from `${var}`
+        .find(|&(i, c)| c == '{' && !rest[..i].ends_with('$'))
+    {
         let items = rest[..brace_pos].trim();
         let (body, _) = extract_block(&rest[brace_pos..])?;
         (items.to_string(), body)
@@ -81,14 +85,12 @@ pub fn parse_for(input: &str) -> Result<Command> {
         bail!("for: expected 'do' or '{{'");
     };
 
-    let items: Vec<String> = items_str
-        .split_whitespace()
-        .flat_map(|item| {
-            if item.contains('*') || item.contains('?') {
-                expand_glob(item)
-            } else {
-                vec![item.to_string()]
-            }
+    // Raw words; the executor expands them (quotes, $vars, $(…), globs).
+    let items: Vec<String> = super::tokenizer::tokenize(&items_str)?
+        .into_iter()
+        .filter_map(|t| match t {
+            super::tokenizer::Token::Word(w) => Some(w),
+            _ => None,
         })
         .collect();
 
@@ -214,23 +216,6 @@ pub fn find_keyword(s: &str, keyword: &str) -> Option<usize> {
             || s.as_bytes()[pos + keyword.len()].is_ascii_whitespace();
         before_ok && after_ok
     })
-}
-
-fn expand_glob(pattern: &str) -> Vec<String> {
-    match glob::glob(pattern) {
-        Ok(paths) => {
-            let results: Vec<String> = paths
-                .filter_map(|p| p.ok())
-                .map(|p| p.display().to_string())
-                .collect();
-            if results.is_empty() {
-                vec![pattern.to_string()]
-            } else {
-                results
-            }
-        }
-        Err(_) => vec![pattern.to_string()],
-    }
 }
 
 #[cfg(test)]
